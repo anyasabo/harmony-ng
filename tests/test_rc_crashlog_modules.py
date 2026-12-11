@@ -104,8 +104,8 @@ class CrashlogModules(unittest.TestCase):
         self.assertFalse((self.crashlogs / "1-modules.txt").exists())
 
     def test_old_module_lists_go_with_their_records(self):
-        self.save_module_list()
-        for _ in range(6):
+        for _ in range(6):  # six boots that crash after they saved their lists
+            self.save_module_list()
             (self.root / "pstore/dmesg-ramoops-0").write_text("Oops\n")
             self.save_records()
         self.assertFalse((self.crashlogs / "1-modules.txt").exists(), "the five newest sets are kept")
