@@ -381,16 +381,20 @@ fi
 [ -c /dev/watchdog ] && $B watchdog -T 15 -t 5 /dev/watchdog
 # Crash records of the last warm reset (pstore/ramoops, DTS reserved-memory): the kernel log up
 # to the reset (console-ramoops-0) and oops/panic dumps (dmesg-ramoops-N) go to flash, the five
-# newest kept; then the RAM copies are cleared
+# newest kept; then the RAM copies are cleared. N-modules.txt is the module list of the boot that
+# crashed (saved below as .modules): an address in a module (ath9k) is only an offset from the
+# module's base, which changes from boot to boot. Decode it with the unstripped module:
+# addr2line -j .text -fie ath9k.ko $((ADDR - BASE)).
+C=/data/harmony/crashlogs
 mkdir -p /sys/fs/pstore
 if mount -t pstore pstore /sys/fs/pstore 2>/dev/null && [ -n "$(ls /sys/fs/pstore 2>/dev/null)" ] &&
    [ -d /data/harmony ]; then
-    C=/data/harmony/crashlogs
     mkdir -p $C
     n=$(($(cat $C/.next 2>/dev/null || echo 0) + 1))
     for f in /sys/fs/pstore/*; do
         cp "$f" "$C/$n-${f##*/}.txt" && rm -f "$f"
     done
+    [ -f $C/.modules ] && cp $C/.modules "$C/$n-modules.txt"
     echo $n > $C/.next
     rm -f $C/$((n - 5))-*.txt
     echo "rc.sh: crash records of the last reset saved as $C/$n-*.txt"
@@ -419,6 +423,18 @@ if [ -e $Z ] || modprobe zram 2>/dev/null; then
     else
         echo "rc.sh: no zram swap"
     fi
+fi
+
+# The module list of this boot, for the crash records of a reset in it (above). rc.sh has loaded
+# its drivers by now; a module that loads later (USB storage, a USB Wi-Fi stick) is not in it.
+# Name, size and base only: the use counts change, the bases do not while the load order stays,
+# so most boots write nothing to the flash. Not /dev/kmsg: a write over 1024 bytes fails, and the
+# line scrolls out of the 32 KB log before a late crash.
+if [ -d /data/harmony ]; then
+    mkdir -p $C
+    cut -d' ' -f1,2,6 /proc/modules > /tmp/modules.now 2>/dev/null &&
+        { cmp -s /tmp/modules.now $C/.modules || cp /tmp/modules.now $C/.modules; }
+    rm -f /tmp/modules.now
 fi
 
 up "syslog, watchdog, crash records, zram"

@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""build/kernel6/rc.sh: each set of crash records comes with the module list of the boot that crashed.
+
+An oops in a driver that is a module (ath9k, hci_uart, the Harmony drivers) gives addresses in
+module space, and the base of each module changes from one boot to the next. The kernel has no
+record of the bases in pstore, so rc.sh keeps the list of the running boot in
+/data/harmony/crashlogs/.modules, and the next boot copies it next to the records that it saves.
+The blocks of rc.sh run in sh with the pstore folder, the data folder and /proc/modules in a
+temporary directory.
+"""
+
+from __future__ import annotations
+
+import pathlib
+import subprocess
+import tempfile
+import unittest
+
+REPO_DIR = pathlib.Path(__file__).resolve().parent.parent
+RC = REPO_DIR / "build" / "kernel6" / "rc.sh"
+
+PROC_MODULES = (
+    "ath9k 98304 0 - Live 0xc0280000\n"
+    "ath9k_hw 393216 1 ath9k, Live 0xc0200000\n"
+    "hci_uart 32768 0 - Live 0xc0100000\n"
+)
+
+
+def block(start_marker: str, end_marker: str) -> str:
+    text = RC.read_text()
+    start = text.index(start_marker)
+    end = text.index(end_marker, start)
+    return text[start:end]
+
+
+class CrashlogModules(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.tmp.name)
+        (self.root / "pstore").mkdir()
+        (self.root / "data/harmony").mkdir(parents=True)
+        self.crashlogs = self.root / "data/harmony/crashlogs"
+        (self.root / "proc_modules").write_text(PROC_MODULES)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_block(self, text: str) -> str:
+        text = (
+            text.replace("/sys/fs/pstore", str(self.root / "pstore"))
+            .replace("/data/harmony", str(self.root / "data/harmony"))
+            .replace("/proc/modules", str(self.root / "proc_modules"))
+        )
+        # pstore is already "mounted": the folder holds the records
+        script = "mount() { return 0; }\n" + text
+        out = subprocess.run(["sh", "-c", script], capture_output=True, text=True, timeout=10)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return out.stdout
+
+    def save_records(self) -> str:
+        return self.run_block(block("C=/data/harmony/crashlogs\n", "echo 1 > /proc/sys/vm/overcommit_memory"))
+
+    def save_module_list(self) -> str:
+        return self.run_block(
+            "C=/data/harmony/crashlogs\n"
+            + block("# The module list of this boot", 'up "syslog, watchdog, crash records, zram"')
+        )
+
+    def test_module_list_keeps_name_size_and_base(self):
+        self.save_module_list()
+        self.assertEqual(
+            (self.crashlogs / ".modules").read_text(),
+            "ath9k 98304 0xc0280000\nath9k_hw 393216 0xc0200000\nhci_uart 32768 0xc0100000\n",
+        )
+
+    def test_an_unchanged_list_is_not_written_again(self):
+        self.save_module_list()
+        saved = self.crashlogs / ".modules"
+        saved.chmod(0o444)  # a write would fail; cmp must see the same list and skip it
+        try:
+            self.save_module_list()
+        finally:
+            saved.chmod(0o644)
+        # a changed list replaces the old one
+        (self.root / "proc_modules").write_text("ath9k 98304 0 - Live 0xc0300000\n")
+        self.save_module_list()
+        self.assertEqual(saved.read_text(), "ath9k 98304 0xc0300000\n")
+
+    def test_records_come_with_the_module_list_of_the_boot_that_crashed(self):
+        self.save_module_list()  # the boot that crashes
+        (self.root / "pstore/dmesg-ramoops-0").write_text("Oops\n")
+        (self.root / "proc_modules").write_text("ath9k 98304 0 - Live 0xc0300000\n")  # the next boot
+        self.save_records()
+        self.assertEqual((self.crashlogs / "1-dmesg-ramoops-0.txt").read_text(), "Oops\n")
+        self.assertIn("ath9k 98304 0xc0280000", (self.crashlogs / "1-modules.txt").read_text())
+
+    def test_records_without_a_module_list(self):
+        (self.root / "pstore/console-ramoops-0").write_text("log\n")
+        self.save_records()
+        self.assertTrue((self.crashlogs / "1-console-ramoops-0.txt").exists())
+        self.assertFalse((self.crashlogs / "1-modules.txt").exists())
+
+    def test_old_module_lists_go_with_their_records(self):
+        self.save_module_list()
+        for _ in range(6):
+            (self.root / "pstore/dmesg-ramoops-0").write_text("Oops\n")
+            self.save_records()
+        self.assertFalse((self.crashlogs / "1-modules.txt").exists(), "the five newest sets are kept")
+        self.assertTrue((self.crashlogs / "6-modules.txt").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()
