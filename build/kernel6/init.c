@@ -334,8 +334,14 @@ static void move_mount(const char *from, const char *to) {
  * modprobe and drivers): 0 when it is there, -1 when not */
 static int usb_storage(void) {
     static char *const env[] = { "PATH=/usr/sbin:/usr/bin:/sbin:/bin", NULL };
+#ifdef HARMONY_DEBUG_MODULES
+    /* the debug kernel: usb_storage.sh loads the USB drivers, which are in the initramfs only */
+    const char *binds[] = { "/proc", "/sys", "/dev", "/lib/modules" };
+#else
     const char *binds[] = { "/proc", "/sys", "/dev" };
-    char uuid[64] = "", dst[16];
+#endif
+    const int nbinds = (int)(sizeof(binds) / sizeof(binds[0]));
+    char uuid[64] = "", dst[32];
     int st = -1, fd;
     pid_t pid;
 
@@ -347,7 +353,7 @@ static int usb_storage(void) {
     }
     uuid[strcspn(uuid, "\r\n")] = 0;
     if (!uuid[0]) return -1;
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < nbinds; i++) {
         snprintf(dst, sizeof(dst), "/rom%s", binds[i]);
         if (mount(binds[i], dst, NULL, MS_BIND, NULL) != 0) msg("cannot bind", dst, errno);
     }
@@ -358,7 +364,7 @@ static int usb_storage(void) {
         _exit(127);
     }
     if (pid > 0) waitpid(pid, &st, 0);
-    for (int i = 2; i >= 0; i--) {
+    for (int i = nbinds - 1; i >= 0; i--) {
         snprintf(dst, sizeof(dst), "/rom%s", binds[i]);
         umount2(dst, MNT_DETACH);
     }

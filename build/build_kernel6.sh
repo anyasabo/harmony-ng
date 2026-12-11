@@ -214,13 +214,16 @@ if [ "$KERNEL_DEBUG" = 1 ]; then
         (cd modset-root && find "lib/modules/$KREL_SET" -type d | sort | sed 's|^|dir /|; s|$| 755 0 0|')
         (cd modset-root && find "lib/modules/$KREL_SET" -type f | sort | sed "s|.*|file /& $WORK/modset-root/& 644 0 0|")
     } > debug.list
-    build_with_initramfs "$WORK/debug.list" "$OUT_DIR/harmony-hub-debug.uImage" "Linux-$KVER-harmony-debug"
+    rm -f "$OUT_DIR/harmony-hub-debug.uImage"
+    build_with_initramfs "$WORK/debug.list" "$WORK/harmony-hub-debug.uImage" "Linux-$KVER-harmony-debug"
     # U-Boot unpacks the image to LOADADDR: it must end below the load address of the uImage
+    # (not checked: a limit of the unpacked size in the Hub's U-Boot, CFG_BOOTM_LEN)
     unpacked=$(stat -c %s kernel-dtb.bin)
     if [ $((LOADADDR + unpacked)) -gt $((0x81000000)) ]; then
         echo "Error: the debug kernel is $unpacked bytes unpacked: it overwrites the uImage at 0x81000000" >&2
         exit 1
     fi
+    mv "$WORK/harmony-hub-debug.uImage" "$OUT_DIR/"
     cp vmlinux System.map "$OUT_DIR/"
     echo "harmony-hub-debug.uImage: $(stat -c %s "$OUT_DIR/harmony-hub-debug.uImage") bytes, $unpacked unpacked (RAM boot only)"
     exit 0

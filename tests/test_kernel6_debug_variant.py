@@ -61,6 +61,16 @@ class BuildOrder(unittest.TestCase):
         self.assertLess(text.index("#ifdef HARMONY_DEBUG_MODULES"), bind)
         self.assertLess(bind, text.index('if (chdir("/newroot") != 0'))
 
+    def test_usb_storage_boot_gets_the_modules_too(self):
+        # usb_storage.sh runs chrooted in /rom and loads the USB drivers before the switch
+        text = (KDIR / "init.c").read_text()
+        start = text.index("static int usb_storage(void)")
+        body = text[start:text.index("\n}\n", start)]
+        self.assertIn('const char *binds[] = { "/proc", "/sys", "/dev", "/lib/modules" };', body)
+        self.assertNotIn("i < 3", body)
+        self.assertNotIn("i = 2;", body)
+        self.assertIn("dst[32]", body, "/rom/lib/modules does not fit in 16 bytes")
+
 
 class FragmentCheck(unittest.TestCase):
     """The check that each option of the fragments survives olddefconfig."""
