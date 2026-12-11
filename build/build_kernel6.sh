@@ -72,7 +72,12 @@ export SOURCE_DATE_EPOCH
 # (mkimage reads SOURCE_DATE_EPOCH); user and host are fixed, the date in the C locale (as the
 # kernel's own default, init/Makefile) so the builder's locale does not change it
 export KBUILD_BUILD_TIMESTAMP="$(LC_ALL=C date -u -d "@$SOURCE_DATE_EPOCH")"
-export KBUILD_BUILD_USER=harmony KBUILD_BUILD_HOST=harmony-ng KBUILD_BUILD_VERSION=1
+# The build version (uname -v, and the "#..." in the first line of each oops) is the commit of the
+# Hub system's sources, the same commit as SOURCE_DATE_EPOCH: a crash record then names its build,
+# and the images change only when those sources change.
+KBUILD_BUILD_VERSION="$(git -C "$REPO_ROOT" log -1 --format=%h -- build/kernel6 build/build_kernel6.sh \
+    build/build_rootfs6.sh 2>/dev/null || true)"
+export KBUILD_BUILD_USER=harmony KBUILD_BUILD_HOST=harmony-ng KBUILD_BUILD_VERSION="${KBUILD_BUILD_VERSION:-1}"
 DTS=ar9330_logitech_harmony-hub
 LOADADDR=0x80060000
 SLOT_SIZE=$((0x1E0000))  # stock kernel + kernel2
@@ -260,6 +265,25 @@ if [ "$size" -gt "$SLOT_SIZE" ]; then
     echo "Error: harmony-hub-flash.uImage is $size bytes, the slot holds $SLOT_SIZE" >&2
     exit 1
 fi
+
+# kernel6-debug.tar.xz: the files that decode a crash record of this flash image, never on the Hub.
+# vmlinux is the flash image's own build (the initramfs images below link it again), the modules
+# are the Hub's set unstripped (rc.sh saves their bases with each crash record):
+#   scripts/faddr2line vmlinux FUNC+OFF
+#   addr2line -j .text -fie lib/modules/.../ath9k.ko $((ADDR - BASE))
+echo "=== Building the debug archive ==="
+rm -rf debug && mkdir -p debug
+cp vmlinux System.map debug/ && cp .config debug/config
+"${MAKE[@]}" INSTALL_MOD_PATH="$WORK/debug-modroot" DEPMOD=true modules_install > /dev/null
+"${MAKE[@]}" M="$WORK/harmony_drivers" INSTALL_MOD_PATH="$WORK/debug-modroot" DEPMOD=true modules_install > /dev/null
+(cd "modset/$KREL_SET" && find . -name '*.ko') | while read -r m; do
+    mkdir -p "debug/lib/modules/$KREL_SET/$(dirname "$m")"
+    cp "debug-modroot/lib/modules/$KREL_SET/$m" "debug/lib/modules/$KREL_SET/$m"
+done
+rm -rf debug-modroot
+tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner -cf - -C debug . |
+    xz -T0 -6 > "$OUT_DIR/kernel6-debug.tar.xz"
+echo "kernel6-debug.tar.xz: $(stat -c %s "$OUT_DIR/kernel6-debug.tar.xz") bytes"
 
 echo "=== Result ==="
 echo "harmony-hub-flash.uImage: $size bytes, $((SLOT_SIZE - size)) of the $SLOT_SIZE byte slot free"
