@@ -184,7 +184,7 @@ rm -f /data/harmony/modules/*.bak 2>/dev/null || true
 # Maintain WebUI in /cache/www to preserve critical /data flash space
 if [ -d /data/harmony/www ] && [ ! -L /data/harmony/www ]; then
   mkdir -p /cache/www 2>/dev/null
-  cp -rf /data/harmony/www/* /cache/www/ 2>/dev/null || true
+  cp -Rf /data/harmony/www/* /cache/www/ 2>/dev/null || true
   rm -rf /data/harmony/www 2>/dev/null || true
 fi
 mkdir -p /cache/www/assets/icons 2>/dev/null || true

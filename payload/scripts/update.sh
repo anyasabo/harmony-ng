@@ -1846,7 +1846,7 @@ do_apply() {
         ln -sfn /cache/www /data/harmony/www 2>/dev/null || true
         rm -f /cache/www/assets/index-*.js* /cache/www/assets/web-*.js* /cache/www/assets/index-*.css* 2>/dev/null || true
         rm -rf /cache/www/assets/icons 2>/dev/null || true
-        if cp -rf "$TMPDIR/pkg/www/"* /cache/www/ 2>/dev/null; then
+        if cp -Rf "$TMPDIR/pkg/www/"* /cache/www/ 2>/dev/null; then
           # Prune raw uncompressed assets where .gz exists to save flash
           for f in /cache/www/assets/*.js /cache/www/assets/*.css /cache/www/index.html; do
             [ -f "${f}.gz" ] && rm -f "$f" 2>/dev/null || true

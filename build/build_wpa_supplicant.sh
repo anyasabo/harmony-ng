@@ -43,7 +43,7 @@ rm -rf libnl-tiny-* nl && mkdir nl
 tar -xzf libnl-tiny.tar.gz
 (cd libnl-tiny-*/ && for f in *.c; do
     "${TC}gcc" -Os -D_GNU_SOURCE -Iinclude -c "$f" -o "$WORK/nl/${f%.c}.o"
-done && cp -r include "$WORK/nl/include")
+done && cp -R include "$WORK/nl/include")
 "${TC}ar" rcs nl/libnl-tiny.a nl/*.o
 
 echo "=== wolfSSL $WOLF_VER ==="

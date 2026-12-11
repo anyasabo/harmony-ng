@@ -68,7 +68,7 @@ run_api_tests() {
     # Test 1: Health Check
     echo -n "Test 1: GET /health ... "
     HEALTH_RESP=$(curl -s "http://127.0.0.1:$TEST_PORT/health")
-    if echo "$HEALTH_RESP" | grep -q '"status":"ok"'; then
+    if grep -q '"status":"ok"' <<< "$HEALTH_RESP"; then
         echo "PASS"
     else
         echo "FAIL: $HEALTH_RESP"
@@ -78,7 +78,7 @@ run_api_tests() {
     # Test 2: GET /api/settings
     echo -n "Test 2: GET /api/settings (Dry-Run status) ... "
     SETTINGS_RESP=$(curl -s "http://127.0.0.1:$TEST_PORT/api/settings")
-    if echo "$SETTINGS_RESP" | grep -q '"dry_run":true'; then
+    if grep -q '"dry_run":true' <<< "$SETTINGS_RESP"; then
         echo "PASS"
     else
         echo "FAIL: $SETTINGS_RESP"
@@ -90,7 +90,7 @@ run_api_tests() {
     POST_SETTINGS_RESP=$(curl -s -X POST "http://127.0.0.1:$TEST_PORT/api/settings" \
         -H "Content-Type: application/json" \
         -d '{"hub_name":"Living Room Hub","dry_run":1}')
-    if echo "$POST_SETTINGS_RESP" | grep -q '"hub_name":"Living Room Hub"'; then
+    if grep -q '"hub_name":"Living Room Hub"' <<< "$POST_SETTINGS_RESP"; then
         echo "PASS"
     else
         echo "FAIL: $POST_SETTINGS_RESP"
@@ -104,7 +104,7 @@ run_api_tests() {
     IR_RESP=$(curl -s -X POST "http://127.0.0.1:$TEST_PORT/api/ir-send" \
         -H "Content-Type: application/json" \
         -d "{\"pronto\":\"$PRONTO_HEX\",\"port\":7,\"repeats\":1}")
-    if echo "$IR_RESP" | grep -q '"ok":true'; then
+    if grep -q '"ok":true' <<< "$IR_RESP"; then
         echo "PASS"
     else
         echo "FAIL: $IR_RESP"
@@ -116,7 +116,7 @@ run_api_tests() {
     ACT_RESP=$(curl -s -X POST "http://127.0.0.1:$TEST_PORT/api/activity-stop" \
         -H "Content-Type: application/json" \
         -d '{"dry_run":1}')
-    if echo "$ACT_RESP" | grep -q -E '"target":|"success":'; then
+    if grep -q -E '"target":|"success":' <<< "$ACT_RESP"; then
         echo "PASS"
     else
         echo "FAIL: $ACT_RESP"
@@ -126,7 +126,7 @@ run_api_tests() {
     # Test 6: GET /api/wifi-scan
     echo -n "Test 6: GET /api/wifi-scan (Wi-Fi scanning) ... "
     SCAN_RESP=$(curl -s "http://127.0.0.1:$TEST_PORT/api/wifi-scan")
-    if echo "$SCAN_RESP" | grep -q '"ok":true' && echo "$SCAN_RESP" | grep -q '"networks":'; then
+    if grep -q '"ok":true' <<< "$SCAN_RESP" && grep -q '"networks":' <<< "$SCAN_RESP"; then
         echo "PASS"
     else
         echo "FAIL: $SCAN_RESP"
@@ -151,7 +151,7 @@ run_api_tests() {
     GOOD_TEST_RESP=$(curl -s -X POST "http://127.0.0.1:$TEST_PORT/api/wifi-test" \
         -H "Content-Type: application/json" \
         -d '{"ssid":"TestMeshNetwork","password":"SecretPassword123"}')
-    if echo "$GOOD_TEST_RESP" | grep -q '"ok":true'; then
+    if grep -q '"ok":true' <<< "$GOOD_TEST_RESP"; then
         echo "PASS"
     else
         echo "FAIL: $GOOD_TEST_RESP"
@@ -163,7 +163,7 @@ run_api_tests() {
     SAVE_RESP=$(curl -s -X POST "http://127.0.0.1:$TEST_PORT/api/wifi-save" \
         -H "Content-Type: application/json" \
         -d '{"ssid":"NewHomeWiFi","password":"NewPassword456","apply":"save"}')
-    if echo "$SAVE_RESP" | grep -q '"ok":true'; then
+    if grep -q '"ok":true' <<< "$SAVE_RESP"; then
         echo "PASS"
     else
         echo "FAIL: $SAVE_RESP"
