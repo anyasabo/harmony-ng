@@ -4,7 +4,8 @@
 An oops in a driver that is a module (ath9k, hci_uart, the Harmony drivers) gives addresses in
 module space, and the base of each module changes from one boot to the next. The kernel has no
 record of the bases in pstore, so rc.sh keeps the list of the running boot in
-/data/harmony/crashlogs/.modules, and the next boot copies it next to the records that it saves.
+/data/harmony/crashlogs/.modules, and the next boot copies it next to the records that it saves
+and then deletes it.
 The blocks of rc.sh run in sh with the pstore folder, the data folder and /proc/modules in a
 temporary directory.
 """
@@ -63,7 +64,7 @@ class CrashlogModules(unittest.TestCase):
     def save_module_list(self) -> str:
         return self.run_block(
             "C=/data/harmony/crashlogs\n"
-            + block("# The module list of this boot", 'up "syslog, watchdog, crash records, zram"')
+            + block("# The module list of this boot", "_dropbear_auth_flags() {")
         )
 
     def test_module_list_keeps_name_size_and_base(self):
@@ -73,18 +74,20 @@ class CrashlogModules(unittest.TestCase):
             "ath9k 98304 0xc0280000\nath9k_hw 393216 0xc0200000\nhci_uart 32768 0xc0100000\n",
         )
 
-    def test_an_unchanged_list_is_not_written_again(self):
+    def test_a_boot_that_crashes_before_its_list_leaves_none(self):
+        self.save_module_list()  # boot 1 runs to the end
+        self.save_records()  # boot 2 starts (no records): the list of boot 1 goes
+        (self.root / "pstore/dmesg-ramoops-0").write_text("Oops in ath9k probe\n")  # boot 2 crashes early
+        self.save_records()  # boot 3
+        self.assertTrue((self.crashlogs / "1-dmesg-ramoops-0.txt").exists())
+        self.assertFalse((self.crashlogs / "1-modules.txt").exists(), "not the list of boot 1")
+
+    def test_a_new_list_replaces_the_old_one_and_leaves_no_temporary_file(self):
         self.save_module_list()
-        saved = self.crashlogs / ".modules"
-        saved.chmod(0o444)  # a write would fail; cmp must see the same list and skip it
-        try:
-            self.save_module_list()
-        finally:
-            saved.chmod(0o644)
-        # a changed list replaces the old one
         (self.root / "proc_modules").write_text("ath9k 98304 0 - Live 0xc0300000\n")
         self.save_module_list()
-        self.assertEqual(saved.read_text(), "ath9k 98304 0xc0300000\n")
+        self.assertEqual((self.crashlogs / ".modules").read_text(), "ath9k 98304 0xc0300000\n")
+        self.assertEqual(sorted(p.name for p in self.crashlogs.iterdir()), [".modules"])
 
     def test_records_come_with_the_module_list_of_the_boot_that_crashed(self):
         self.save_module_list()  # the boot that crashes
