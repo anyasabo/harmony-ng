@@ -459,7 +459,9 @@ fi
 # Crash records of the last warm reset (pstore/ramoops, DTS reserved-memory): the kernel log up
 # to the reset (console-ramoops-0) and oops/panic dumps (dmesg-ramoops-N) go to flash, the five
 # newest kept; then the RAM copies are cleared. N-modules.txt is the module list of the boot that
-# crashed (saved below as .modules): an address in a module (ath9k) is only an offset from the
+# crashed (saved below as .modules, then deleted here: a boot that crashes before it saves its
+# own list leaves none, not the list of an older boot): an address in a module (ath9k) is only an
+# offset from the
 # module's base, which changes from boot to boot. Decode it with the unstripped module:
 # addr2line -j .text -fie ath9k.ko $((ADDR - BASE)).
 C=/data/harmony/crashlogs
@@ -476,6 +478,7 @@ if mount -t pstore pstore /sys/fs/pstore 2>/dev/null && [ -n "$(ls /sys/fs/pstor
     rm -f $C/$((n - 5))-*.txt
     echo "rc.sh: crash records of the last reset saved as $C/$n-*.txt"
 fi
+rm -f $C/.modules
 echo 1 > /proc/sys/vm/overcommit_memory
 echo 0 > /proc/sys/vm/page-cluster 2>/dev/null || true
 echo 150 > /proc/sys/vm/vfs_cache_pressure 2>/dev/null || true
@@ -502,17 +505,6 @@ if [ -e $Z ] || modprobe zram 2>/dev/null; then
     fi
 fi
 
-# The module list of this boot, for the crash records of a reset in it (above). rc.sh has loaded
-# its drivers by now; a module that loads later (USB storage, a USB Wi-Fi stick) is not in it.
-# Name, size and base only: the use counts change, the bases do not while the load order stays,
-# so most boots write nothing to the flash. Not /dev/kmsg: a write over 1024 bytes fails, and the
-# line scrolls out of the 32 KB log before a late crash.
-if [ -d /data/harmony ]; then
-    mkdir -p $C
-    cut -d' ' -f1,2,6 /proc/modules > /tmp/modules.now 2>/dev/null &&
-        { cmp -s /tmp/modules.now $C/.modules || cp /tmp/modules.now $C/.modules; }
-    rm -f /tmp/modules.now
-fi
 
 up "syslog, watchdog, crash records, zram"
 # USB device side (usb_gadget.sh): the HID device of the stock USB Wi-Fi setup (046D:C129,
@@ -558,6 +550,16 @@ if [ $RESCUE = 1 ] && [ $ROOTFS = 1 ] && [ -n "$KB" ] && [ "$(cat $F/usb-pkg-mis
      fi) &
 fi
 up "USB device side"
+# The module list of this boot (name, size, base), for the crash records of a reset in it (above).
+# rc.sh and usb_gadget.sh have loaded their drivers by now; a module that loads later (USB
+# storage, a USB Wi-Fi stick) is not in it. One small write each boot, through a temporary file,
+# so a reset during the write leaves no half list. Not /dev/kmsg: a write over 1024 bytes fails,
+# and the line scrolls out of the 32 KB log before a late crash.
+if [ -d /data/harmony ]; then
+    mkdir -p $C
+    cut -d' ' -f1,2,6 /proc/modules > $C/.modules.tmp 2>/dev/null && mv $C/.modules.tmp $C/.modules
+    rm -f $C/.modules.tmp
+fi
 _dropbear_auth_flags() {
     _has_key=0
     for _ak in /home/root/.ssh/authorized_keys /root/.ssh/authorized_keys /etc/dropbear/authorized_keys /data/dropbear/authorized_keys; do
