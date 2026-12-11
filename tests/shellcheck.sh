@@ -2,7 +2,7 @@
 # ShellCheck on each shell script of the repository: the files named *.sh and the files with a
 # sh, ash or bash first line (rc.sh, rcS, recovery_init, ...), not the vendored BearSSL and not
 # tools/unbrick_recovery/upload_recv.sh (a binary as echo lines, pinned by its SHA-256 in
-# tools/bin/README.md). CI runs
+# tools/bin/README.md), and not the generated Gradle wrappers (gradlew). CI runs
 # this script (job lint-shell); run it the same way locally: tests/shellcheck.sh [FILE...].
 # Other options through ShellCheck's own variable, e.g. SHELLCHECK_OPTS='-f gcc'.
 #
@@ -42,11 +42,13 @@ fi
 cd "$REPO_ROOT"
 if [ $# -eq 0 ]; then
     # one file name per line: no file of the repository has a newline or a space in its name
-    files=$(git ls-files -- ':!:build/vendor/' ':!:tools/unbrick_recovery/upload_recv.sh' | while read -r f; do
+    files=$(git ls-files -- ':!:build/vendor/' ':!:tools/unbrick_recovery/upload_recv.sh' ':!:*/gradlew' | while read -r f; do
         case "$f" in
             *.sh) echo "$f" ;;
             *.py|*.js|*.ts|*.c|*.h|*.json|*.md|*.png|*.yml|*.yaml) ;;
-            *) [ -f "$f" ] && head -n 1 "$f" 2>/dev/null | grep -qE '^#! ?/[^ ]*(/env )?[^ ]*(sh|bash)( |$)' && echo "$f" ;;
+            *) if [ -f "$f" ] && head -n 1 "$f" 2>/dev/null | grep -qE '^#! ?/[^ ]*( +[^ ]*)?(sh|bash)( |$)'; then
+                   echo "$f"
+               fi ;;
         esac
     done)
     # shellcheck disable=SC2086 # the list splits at the newlines (see above)

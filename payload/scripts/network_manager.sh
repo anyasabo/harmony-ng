@@ -1,5 +1,8 @@
 #!/bin/sh
 # shellcheck shell=busybox
+# shellcheck disable=SC2046 # kill $(cat PIDFILE) stays unquoted: with an empty or missing pid file,
+# BusyBox ash's kill "" (ASH_JOB_CONTROL) kills nothing and succeeds, and the "|| killall" after it
+# would not run; with no argument, kill fails.
 # Harmony Network Manager - Ethernet / USB Host & Wi-Fi supervisor
 # Handles 15s USB gadget safety boot, Ethernet initialization, and Wi-Fi fallback.
 
@@ -298,7 +301,7 @@ ensure_wifi() {
   
   # If static IP is configured, NEVER run udhcpc
   if [ "$ETH_MODE" = "static" ] && [ -n "$ETH_IP" ]; then
-    kill -9 "$(cat /var/run/udhcpc.ath0.pid 2>/dev/null)" 2>/dev/null || killall -9 udhcpc 2>/dev/null || true
+    kill -9 $(cat /var/run/udhcpc.ath0.pid 2>/dev/null) 2>/dev/null || killall -9 udhcpc 2>/dev/null || true
     rm -f /var/run/udhcpc.ath0.pid
     cur_state=$(get_state)
     case "$cur_state" in
@@ -325,7 +328,7 @@ ensure_wifi() {
   wifi_ip=$(ifconfig ath0 2>/dev/null | grep 'inet addr' | awk -F: '{print $2}' | awk '{print $1}')
   if [ -z "$wifi_ip" ]; then
     log "Requesting DHCP lease on ath0..."
-    if [ ! -f /var/run/udhcpc.ath0.pid ] || ! kill -0 "$(cat /var/run/udhcpc.ath0.pid 2>/dev/null)" 2>/dev/null; then
+    if [ ! -f /var/run/udhcpc.ath0.pid ] || ! kill -0 $(cat /var/run/udhcpc.ath0.pid 2>/dev/null) 2>/dev/null; then
       udhcpc -i ath0 -p /var/run/udhcpc.ath0.pid -b -t 5 -T 3 -A 15 >/dev/null 2>&1 &
     fi
     for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -427,7 +430,7 @@ start_eth() {
   else
     # Pure DHCP mode
     log "Requesting DHCP lease on $eth_if..."
-    kill -9 "$(cat "/var/run/udhcpc.$eth_if.pid" 2>/dev/null)" 2>/dev/null || true
+    kill -9 $(cat /var/run/udhcpc.$eth_if.pid 2>/dev/null) 2>/dev/null || true
     udhcpc -i "$eth_if" -p /var/run/udhcpc.$eth_if.pid -b -t 5 -T 3 >> "$LOG" 2>&1
     for _ in 1 2 3 4 5 6 7 8; do
       eth_ip=$(ifconfig "$eth_if" 2>/dev/null | grep 'inet addr' | awk -F: '{print $2}' | awk '{print $1}')
@@ -495,7 +498,7 @@ adapter_fallback() {
     [ -n "$adapter_fallback_seen" ] || log "USB Wi-Fi adapter ($_drv) unplugged: back to the built-in Wi-Fi"
     adapter_fallback_seen=1
     killall wpa_supplicant 2>/dev/null
-    kill -9 "$(cat /var/run/udhcpc.ath0.pid 2>/dev/null)" 2>/dev/null
+    kill -9 $(cat /var/run/udhcpc.ath0.pid 2>/dev/null) 2>/dev/null
     rm -f /var/run/udhcpc.ath0.pid
     _unloaded=1
     if grep -q "^$(echo "$_drv" | tr - _) " "$PROC_MODULES" 2>/dev/null && ! modprobe -r "$_drv" 2>/dev/null; then
@@ -602,7 +605,7 @@ monitor_wifi() {
     target_ip="${ETH_IP:-$canonical_ip}"
     if [ "$ETH_MODE" = "static" ] && [ -n "$target_ip" ]; then
       log "Restoring static IP $target_ip on ath0..."
-      kill -9 "$(cat /var/run/udhcpc.ath0.pid 2>/dev/null)" 2>/dev/null || killall -9 udhcpc 2>/dev/null || true
+      kill -9 $(cat /var/run/udhcpc.ath0.pid 2>/dev/null) 2>/dev/null || killall -9 udhcpc 2>/dev/null || true
       rm -f /var/run/udhcpc.ath0.pid
       ifconfig ath0 "$target_ip" netmask "${ETH_NETMASK:-255.255.255.0}" up 2>/dev/null || true
       [ -n "$ETH_GATEWAY" ] && route add default gw "$ETH_GATEWAY" dev ath0 2>/dev/null || true
@@ -622,7 +625,7 @@ monitor_wifi() {
     dhcp_fail_count=$(( ${dhcp_fail_count:-0} + 1 ))
     if ! pidof udhcpc >/dev/null 2>&1 || [ "$dhcp_fail_count" -ge 2 ]; then
       log "ath0 has no IP (fail count: $dhcp_fail_count), requesting DHCP lease..."
-      kill -9 "$(cat /var/run/udhcpc.ath0.pid 2>/dev/null)" 2>/dev/null || killall -9 udhcpc 2>/dev/null || true
+      kill -9 $(cat /var/run/udhcpc.ath0.pid 2>/dev/null) 2>/dev/null || killall -9 udhcpc 2>/dev/null || true
       rm -f /var/run/udhcpc.ath0.pid
       udhcpc -i ath0 -p /var/run/udhcpc.ath0.pid -b -t 5 -T 3 -A 15 >/dev/null 2>&1 &
       dhcp_fail_count=0
@@ -660,7 +663,7 @@ monitor_wifi() {
                   [ -n "$ETH_GATEWAY" ] && route add default gw "$ETH_GATEWAY" dev ath0 2>/dev/null || true
                 else
                   log "Gateway unreachable for 3 checks. Restarting DHCP on ath0..."
-                  kill -9 "$(cat /var/run/udhcpc.ath0.pid 2>/dev/null)" 2>/dev/null || killall -9 udhcpc 2>/dev/null || true
+                  kill -9 $(cat /var/run/udhcpc.ath0.pid 2>/dev/null) 2>/dev/null || killall -9 udhcpc 2>/dev/null || true
                   rm -f /var/run/udhcpc.ath0.pid
                   udhcpc -i ath0 -p /var/run/udhcpc.ath0.pid -b -t 5 -T 3 -A 15 >/dev/null 2>&1 &
                 fi
@@ -688,7 +691,7 @@ monitor_wifi() {
               route add default gw "$ETH_GATEWAY" dev ath0 2>/dev/null || true
             else
               log "ath0 has IP $wifi_ip but no default gateway. Restarting DHCP..."
-              kill -9 "$(cat /var/run/udhcpc.ath0.pid 2>/dev/null)" 2>/dev/null || killall -9 udhcpc 2>/dev/null || true
+              kill -9 $(cat /var/run/udhcpc.ath0.pid 2>/dev/null) 2>/dev/null || killall -9 udhcpc 2>/dev/null || true
               rm -f /var/run/udhcpc.ath0.pid
               udhcpc -i ath0 -p /var/run/udhcpc.ath0.pid -b -t 5 -T 3 -A 15 >/dev/null 2>&1 &
             fi
@@ -755,7 +758,7 @@ migrate_to_ethernet() {
 
   # Stop udhcpc on ath0 if running
   if [ -f /var/run/udhcpc.ath0.pid ]; then
-    kill -9 "$(cat /var/run/udhcpc.ath0.pid 2>/dev/null)" 2>/dev/null || true
+    kill -9 $(cat /var/run/udhcpc.ath0.pid 2>/dev/null) 2>/dev/null || true
     rm -f /var/run/udhcpc.ath0.pid
   fi
 
@@ -800,7 +803,7 @@ migrate_to_wifi() {
 
   # Stop udhcpc on ath0 if running
   if [ -f /var/run/udhcpc.ath0.pid ] || [ "$ETH_MODE" = "static" ]; then
-    kill -9 "$(cat /var/run/udhcpc.ath0.pid 2>/dev/null)" 2>/dev/null || true
+    kill -9 $(cat /var/run/udhcpc.ath0.pid 2>/dev/null) 2>/dev/null || true
     killall -9 udhcpc 2>/dev/null || true
     rm -f /var/run/udhcpc.ath0.pid /var/run/udhcpc.*.pid
   fi
