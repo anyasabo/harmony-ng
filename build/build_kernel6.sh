@@ -10,6 +10,13 @@
 #                                 boot from U-Boot (loady/loadb to 0x81000000, bootm 0x81000000).
 #   harmony-hub-recovery.uImage   same kernel with Dropbear SSH + USB NCM gadget in RAM, for
 #                                 serial recovery (requires BUSYBOX; uses RECOVERY_DROPBEAR).
+#
+# KERNEL_DEBUG=1 builds only the debug kernel (build/kernel6/debug.config over harmony_hub.config),
+# in $OUT_DIR (default build/output/kernel6-debug):
+#   harmony-hub-debug.uImage      the flash image's init and the Hub's modules in RAM, for a serial
+#                                 boot (loady/loadb to 0x81000000, bootm 0x81000000): the Hub's
+#                                 normal system from flash, with the debug kernel and its modules
+#   vmlinux, System.map, config   for the decode of its oopses
 #   modules.tar.gz, config, System.map
 #   kernel6-modules.tgz           the modules the Hub gets (build/kernel6/modules.list + needs),
 #                                 for the root file system (build/build_rootfs6.sh)
@@ -38,7 +45,12 @@ BUSYBOX="${BUSYBOX:-}"
 [ -z "$BUSYBOX" ] || BUSYBOX="$(realpath "$BUSYBOX")"
 RECOVERY_DROPBEAR="${RECOVERY_DROPBEAR:-$REPO_ROOT/tools/bin/dropbearmulti_mips}"
 RECOVERY_DROPBEAR="$(realpath "$RECOVERY_DROPBEAR")"
-OUT_DIR="${OUT_DIR:-$REPO_ROOT/build/output/kernel6}"
+KERNEL_DEBUG="${KERNEL_DEBUG:-0}"
+if [ "$KERNEL_DEBUG" = 1 ]; then
+    OUT_DIR="${OUT_DIR:-$REPO_ROOT/build/output/kernel6-debug}"
+else
+    OUT_DIR="${OUT_DIR:-$REPO_ROOT/build/output/kernel6}"
+fi
 WORK="${WORK:-$HOME/kbuild6/work}"
 
 # Reproducible images: every time stamp in them is SOURCE_DATE_EPOCH (the caller may set it),
@@ -101,20 +113,35 @@ done
 tr -d '\r' < "$SRC/$DTS.dts" > "arch/mips/boot/dts/qca/$DTS.dts"  # a Windows checkout has CRLF
 echo "dtb-\$(CONFIG_ATH79) += $DTS.dtb" >> arch/mips/boot/dts/qca/Makefile
 
-echo "=== Configuring (ath79_defconfig + harmony_hub.config) ==="
+echo "=== Configuring (ath79_defconfig + harmony_hub.config$([ "$KERNEL_DEBUG" = 1 ] && echo ' + debug.config')) ==="
 tr -d '\r' < "$SRC/harmony_hub.config" > harmony_hub.config
+: > debug.config
+[ "$KERNEL_DEBUG" = 1 ] && tr -d '\r' < "$SRC/debug.config" > debug.config
 "${MAKE[@]}" ath79_defconfig > /dev/null
-scripts/kconfig/merge_config.sh -m .config harmony_hub.config > merge.log
+scripts/kconfig/merge_config.sh -m .config harmony_hub.config debug.config > merge.log
 "${MAKE[@]}" olddefconfig > /dev/null
-# every option of the fragment must survive olddefconfig (a typo or a missing dependency drops it)
+# every option of the fragments must survive olddefconfig (a typo or a missing dependency drops
+# it); an option of harmony_hub.config that debug.config sets again is checked in debug.config
 missing=0
-while IFS= read -r line; do
-    case "$line" in
-        CONFIG_*=*) grep -qxF "$line" .config || { echo "Error: $line not in .config" >&2; missing=1; } ;;
-        "# CONFIG_"*" is not set") opt="${line#\# }"; opt="${opt%% *}"
-            if grep -q "^$opt=" .config; then echo "Error: $opt is still on" >&2; missing=1; fi ;;
+fragment_opt() {  # the option name of a fragment line, or nothing
+    case "$1" in
+        CONFIG_*=*) echo "${1%%=*}" ;;
+        "# CONFIG_"*" is not set") opt="${1#\# }"; echo "${opt%% *}" ;;
     esac
-done < harmony_hub.config
+}
+check_fragment() {  # $1 fragment, $2 fragment whose options take precedence (or empty)
+    while IFS= read -r line; do
+        opt=$(fragment_opt "$line")
+        [ -n "$opt" ] || continue
+        if [ -n "$2" ] && grep -qE "^(# )?$opt[= ]" "$2"; then continue; fi
+        case "$line" in
+            CONFIG_*=*) grep -qxF "$line" .config || { echo "Error: $line not in .config" >&2; missing=1; } ;;
+            *) if grep -q "^$opt=" .config; then echo "Error: $opt is still on" >&2; missing=1; fi ;;
+        esac
+    done < "$1"
+}
+check_fragment harmony_hub.config debug.config
+check_fragment debug.config ""
 [ "$missing" = 0 ] || exit 1
 
 # vmlinux.bin + DTB, LZMA with the stock image's header (props 0x5d, 8 MB dictionary, known
@@ -172,6 +199,32 @@ build_with_initramfs() {
     "${MAKE[@]}" vmlinux.bin > build-initramfs.log 2>&1 || { grep -n -m 20 -i "error" build-initramfs.log >&2; exit 1; }
     make_uimage "$2" "$3"
 }
+
+if [ "$KERNEL_DEBUG" = 1 ]; then
+    echo "=== Building the debug image ==="
+    # the flash image's init, which also binds the initramfs's /lib/modules over the root file
+    # system's (HARMONY_DEBUG_MODULES), and the Hub's modules of this kernel
+    "$INIT_CC" -Os -static -Wall -Wextra -DHARMONY_DEBUG_MODULES -I"$REPO_ROOT/payload/source" \
+        -o debug-init "$SRC/init.c" "$REPO_ROOT/payload/source/flash_image.c"
+    "${INIT_CC%gcc}strip" debug-init
+    {
+        for d in /dev /proc /sys /tmp /cache /mnt /mnt/data /lib /lib/modules; do echo "dir $d 755 0 0"; done
+        echo "nod /dev/console 600 0 0 c 5 1"
+        echo "file /init $WORK/debug-init 755 0 0"
+        (cd modset-root && find "lib/modules/$KREL_SET" -type d | sort | sed 's|^|dir /|; s|$| 755 0 0|')
+        (cd modset-root && find "lib/modules/$KREL_SET" -type f | sort | sed "s|.*|file /& $WORK/modset-root/& 644 0 0|")
+    } > debug.list
+    build_with_initramfs "$WORK/debug.list" "$OUT_DIR/harmony-hub-debug.uImage" "Linux-$KVER-harmony-debug"
+    # U-Boot unpacks the image to LOADADDR: it must end below the load address of the uImage
+    unpacked=$(stat -c %s kernel-dtb.bin)
+    if [ $((LOADADDR + unpacked)) -gt $((0x81000000)) ]; then
+        echo "Error: the debug kernel is $unpacked bytes unpacked: it overwrites the uImage at 0x81000000" >&2
+        exit 1
+    fi
+    cp vmlinux System.map "$OUT_DIR/"
+    echo "harmony-hub-debug.uImage: $(stat -c %s "$OUT_DIR/harmony-hub-debug.uImage") bytes, $unpacked unpacked (RAM boot only)"
+    exit 0
+fi
 
 echo "=== Building the flash image ==="
 "$INIT_CC" -Os -static -Wall -Wextra -I"$REPO_ROOT/payload/source" -o flash-init "$SRC/init.c" \

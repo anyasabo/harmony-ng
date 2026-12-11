@@ -19,3 +19,5 @@ python3 "$SCRIPT_DIR/test_kernel_incomplete_gates.py"
 python3 "$SCRIPT_DIR/test_rc_fallback_serial.py"
 # The Linux 6.18 DTS: the ramoops area is RAM on 32 and 64 MB Hubs, clear of U-Boot and the kernel
 python3 "$SCRIPT_DIR/test_kernel6_dts_ramoops.py"
+# The Linux 6.18 debug kernel (KERNEL_DEBUG=1): its fragment, the build order, the module bind
+python3 "$SCRIPT_DIR/test_kernel6_debug_variant.py"

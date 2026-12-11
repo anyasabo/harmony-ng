@@ -422,6 +422,13 @@ static int root_boot(int root_mtd) {
     move_mount("/proc", "/newroot/proc");
     move_mount("/sys", "/newroot/sys");
     move_mount("/tmp", "/newroot/tmp");
+#ifdef HARMONY_DEBUG_MODULES
+    /* the debug kernel (build_kernel6.sh KERNEL_DEBUG=1): its modules are in the initramfs, the
+     * root file system has those of the flash kernel. A bind mount writes nothing to flash, and
+     * the initramfs stays in RAM after the switch. */
+    if (mount("/lib/modules", "/newroot/lib/modules", NULL, MS_BIND, NULL) != 0)
+        msg("cannot bind", "/lib/modules", errno);
+#endif
     /* switch_root: the new root becomes /, the initramfs stays behind (a few KB) */
     if (chdir("/newroot") != 0 || mount(".", "/", NULL, MS_MOVE, NULL) != 0 || chroot(".") != 0 ||
         chdir("/") != 0) {
