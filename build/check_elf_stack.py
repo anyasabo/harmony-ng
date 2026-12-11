@@ -20,7 +20,7 @@ PF_X = 0x1
 
 def stack_flags(data: bytes) -> int | None:
     """The p_flags of PT_GNU_STACK, or None if the file has no such header."""
-    if data[:4] != b"\x7fELF":
+    if data[:4] != b"\x7fELF" or data[5] not in (1, 2):
         raise ValueError("not an ELF file")
     is64 = data[4] == 2
     end = {1: "<", 2: ">"}[data[5]]
@@ -44,8 +44,13 @@ def stack_flags(data: bytes) -> int | None:
 def main(paths: list[str]) -> int:
     bad = 0
     for path in paths:
-        with open(path, "rb") as f:
-            flags = stack_flags(f.read())
+        try:
+            with open(path, "rb") as f:
+                flags = stack_flags(f.read())
+        except (OSError, ValueError, KeyError, struct.error) as e:
+            print(f"{path}: cannot read the ELF program headers: {e!r}")
+            bad += 1
+            continue
         if flags is None or flags & PF_X:
             print(f"{path}: executable stack (PT_GNU_STACK {'missing' if flags is None else hex(flags)})")
             bad += 1

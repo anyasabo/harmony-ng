@@ -100,7 +100,8 @@ NOPIE="-no-pie -Wl,-z,max-page-size=4096"
 # A host build keeps the host's defaults: a 4 KB max page size would not load on a 16 KB-page
 # kernel (Raspberry Pi 5)
 [ "$HOST_BUILD" = 1 ] && NOPIE=""
-CFLAGS="-Os -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -static -DNDEBUG -ffunction-sections -fdata-sections -Wl,--gc-sections $NOPIE"
+# -z noexecstack: as in compile_all.sh, which checks the result (build/check_elf_stack.py)
+CFLAGS="-Os -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -static -DNDEBUG -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-z,noexecstack $NOPIE"
 CFLAGS=$(echo "$CFLAGS" | sed "s/ -static//")
 
 BTSTACK_SRCS="
