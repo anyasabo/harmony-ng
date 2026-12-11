@@ -1,6 +1,6 @@
 --- a/drivers/net/wireless/ath/ath9k/hw.c
 +++ b/drivers/net/wireless/ath/ath9k/hw.c
-@@ -1312,6 +1312,32 @@
+@@ -1312,6 +1312,34 @@
  	*coef_exponent = coef_exp - 16;
  }
  
@@ -8,18 +8,20 @@
 + * Harmony Hub (AR9330): the 40 MHz crystal of the WMAC is also the reference clock of the
 + * CPU and DDR PLLs of the SoC. The vendor HAL of the stock Harmony firmware 4.15.600
 + * (ar9300SetResetReg in ath_hal.ko) sets both crystal tuning capacitors of AR_CH0_XTAL to
-+ * 0x20 before each chip reset when the EEPROM tuning value (params_for_tuning_caps[0], the
++ * 0x20 before the AR_RTC_RC chip reset when the EEPROM tuning value (params_for_tuning_caps[0], the
 + * raw byte: ar9300TuningCapsParamsGet is "lbu v0,9520(a0)", no mask and no featureEnable
 + * check) is below 6. ath9k did not, so on a Hub with the value 0 each full reset moved the
 + * capacitors from 0 to 0x4b (the iniRadio row 0x16290 = 0x4b96210f) and back to 0
-+ * (ar9003_hw_apply_tuning_caps), and the CPU then loaded wrong words from RAM or ran a
++ * (ar9003_hw_apply_tuning_caps, as featureEnable bit 6 is set: 0x7d), and the CPU then loaded wrong words from RAM or ran a
 + * wrong instruction (Harmony-NG issue #426: panics, silent resets, hangs). With this step,
 + * a Hub that restarted 20 to 24 times per hour under receive load had no restart in 30
 + * minutes; the same module with the step turned off crashed after 1.5 minutes.
 + *
 + * Before the EEPROM is read (the reset at attach) the value is 0, so the step runs there
-+ * too; ar9003_hw_apply_tuning_caps writes the EEPROM value after the reset in any case.
-+ * Here the chip is awake (AR_RTC_FORCE_WAKE is written above), so the register can be read.
++ * too, as in the vendor HAL; if featureEnable bit 6 is set, ar9003_hw_apply_tuning_caps
++ * writes the EEPROM value after the reset. Called just before the AR_RTC_RC write, after
++ * ath9k_hw_ar9330_reset_war: its external reset (a SoC reset of the WMAC, on a cold reset
++ * or with frames pending) can reset AR_CH0_XTAL. That is the point the test used.
 + */
 +static void ath9k_hw_ar9330_xtal_war(struct ath_hw *ah)
 +{
@@ -33,11 +35,13 @@
  /* AR9330 WAR:
   * call external reset function to reset WMAC if:
   * - doing a cold reset
-@@ -1398,6 +1424,7 @@
+@@ -1415,6 +1443,9 @@
+ 		REG_CLR_BIT(ah, AR_CFG, AR_CFG_HALT_REQ);
  	}
  
- 	if (AR_SREV_9330(ah)) {
++	if (AR_SREV_9330(ah))
 +		ath9k_hw_ar9330_xtal_war(ah);
- 		if (!ath9k_hw_ar9330_reset_war(ah, type))
- 			return false;
- 	}
++
+ 	REG_WRITE(ah, AR_RTC_RC(ah), rst_flags);
+ 
+ 	REGWRITE_BUFFER_FLUSH(ah);
