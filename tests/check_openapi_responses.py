@@ -77,9 +77,14 @@ class Spec:
         return None, None
 
     def schema_errors(self, resp: dict, content_type: str, body) -> list[str]:
-        content = resp.get("content") or {}
-        media = content.get(content_type.split(";")[0].strip()) if content_type else None
-        if not media or "schema" not in media:
+        content = {k.lower(): v for k, v in (resp.get("content") or {}).items()}
+        if not content:  # the spec gives no body for this response
+            return []
+        mtype = content_type.split(";")[0].strip().lower()
+        media = content.get(mtype)
+        if media is None:
+            return [f"content type {mtype or '(none)'} not in the spec"]
+        if "schema" not in media:
             return []
         # $ref in the schema resolves against the whole spec (#/components/...)
         v = self.validator.evolve(schema=media["schema"])

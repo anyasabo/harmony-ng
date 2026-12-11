@@ -317,11 +317,14 @@ def _http(host, port, method, path, data, headers, timeout):
             parsed = json.loads(body)
         except ValueError:
             parsed = body
-        if _HTTP_LOG:
-            _log_exchange(method, path, r.status, r.getheader("Content-Type", ""), parsed)
-        return r.status, parsed
     except Exception as e:
         return 0, str(e)
+    # Outside the try: an error in the log must stop the test, not look like a connection error
+    if _HTTP_LOG:
+        ctype = r.getheader("Content-Type", "")
+        is_json = ctype.split(";")[0].strip().lower().endswith("json")
+        _log_exchange(method, path, r.status, ctype, parsed if is_json else body)
+    return r.status, parsed
 
 
 class WsHandshakeError(Exception):

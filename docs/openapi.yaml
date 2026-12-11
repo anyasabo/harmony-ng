@@ -4940,6 +4940,10 @@ paths:
         '200':
           description: Configuration snapshot
           content:
+            text/plain:
+              schema:
+                type: string
+              example: "1 2 3 4 5 6\n"
             application/json:
               example:
                 version: 1
@@ -5398,11 +5402,11 @@ paths:
           $ref: '#/components/responses/ServerBusy'
 
   # Old paths: each one is the same as the current path it refers to ("Also available under" in
-  # its description). tests/check_openapi_responses.py follows these references.
+  # its description). tests/check_openapi_responses.py follows these references. A reference copies
+  # every method of its target: an old path that answers fewer methods is not here
+  # (/api/activity-start answers POST only, /api/activity also GET).
   /api/activity-reset:
     $ref: '#/paths/~1api~1activity-cancel'
-  /api/activity-start:
-    $ref: '#/paths/~1api~1activity'
   /api/activity-stop:
     $ref: '#/paths/~1api~1poweroff'
   /api/bt-toggle:
@@ -5460,8 +5464,9 @@ components:
   responses:
     ServerBusy:
       description: |
-        Every worker of the Hub is busy (hub_daemon.c): the Hub closes the connection with this
-        status and an empty body before it reads the request. Any request can get it. Try again.
+        Every worker of the Hub is busy (hub_daemon.c), or for /ws every WebSocket slot
+        (ws_server.c): the Hub closes the connection with this status and an empty body. Any
+        request can get it. Try again.
   securitySchemes:
     basicAuth:
       type: http

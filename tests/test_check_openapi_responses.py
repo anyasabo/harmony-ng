@@ -27,6 +27,8 @@ SPEC = {
             "503": {"$ref": "#/components/responses/Busy"}}}},
         "/api/items/{id}": {"get": {"responses": {"200": {"description": "ok"}, "4XX": {"description": "bad"}}}},
         "/api/items/new": {"post": {"responses": {"201": {"description": "made"}}}},
+        "/api/name": {"get": {"responses": {"200": {"description": "ok", "content": {
+            "text/plain": {"schema": {"type": "string"}}}}}}},
         "/old/items": {"$ref": "#/paths/~1api~1items"},
     },
     "components": {
@@ -62,6 +64,11 @@ class CheckResponses(unittest.TestCase):
             {"method": "DELETE", "path": "/api/items", "status": 405},
             {"method": "GET", "path": "/api/test/x", "status": 200},  # test build only
             {"method": "GET", "path": "/api/items", "status": 0},  # no answer
+            # a media type with parameters, in another case
+            {"method": "GET", "path": "/api/items", "status": 200, "content_type": "Application/JSON; charset=utf-8",
+             "body": {"items": []}},
+            # text that looks like JSON is still text
+            {"method": "GET", "path": "/api/name", "status": 200, "content_type": "text/plain", "body": "123"},
         ), [])
 
     def test_each_kind_of_difference(self):
@@ -71,6 +78,8 @@ class CheckResponses(unittest.TestCase):
             {"method": "POST", "path": "/api/items/new", "status": 500},
             {"method": "GET", "path": "/api/items", "status": 200, "body": {"items": [{"id": "1"}]}},
             {"method": "GET", "path": "/old/items", "status": 200, "body": {}},
+            {"method": "GET", "path": "/api/name", "status": 200, "body": "x"},  # JSON, not text/plain
+            {"method": "GET", "path": "/api/items", "status": 200, "content_type": "", "body": "x"},
         )
         text = "\n".join(problems)
         self.assertIn("GET /nowhere: path not in the spec (status 200)", text)
@@ -78,7 +87,15 @@ class CheckResponses(unittest.TestCase):
         self.assertIn("POST /api/items/new: status 500 not in the spec", text)
         self.assertIn("items/0/id: '1' is not of type 'integer'", text)
         self.assertIn("(body): 'items' is a required property", text)
-        self.assertEqual(len(problems), 5)
+        self.assertIn("GET /api/name 200: content type application/json not in the spec", text)
+        self.assertIn("GET /api/items 200: content type (none) not in the spec", text)
+        self.assertEqual(len(problems), 7)
+
+    def test_an_old_path_has_the_methods_of_the_daemon(self):
+        # A path item $ref copies every method of its target. The daemon answers only POST on
+        # /api/activity-start (http_api_activities.c), so it cannot be a $ref to /api/activity (GET, POST).
+        spec = yaml.safe_load((REPO_DIR / "docs" / "openapi.yaml").read_text())
+        self.assertNotIn("/api/activity-start", spec["paths"])
 
     def test_the_hub_spec_loads_and_its_references_resolve(self):
         spec = self.mod.Spec(yaml.safe_load((REPO_DIR / "docs" / "openapi.yaml").read_text()))
