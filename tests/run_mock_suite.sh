@@ -34,6 +34,10 @@ case "$SUITE_GROUP" in
     ""|1|2|3|4) ;;
     *) echo "[-] SUITE_GROUP must be 1, 2, 3 or 4 (or unset for all)"; exit 1 ;;
 esac
+# Each HTTP exchange of the tests (tests/hub_harness.py) goes to this log. After the groups,
+# tests/check_openapi_responses.py checks each response against docs/openapi.yaml.
+export HUB_HTTP_LOG="${HUB_HTTP_LOG:-$BUILD_DIR/http_exchanges${SUITE_GROUP:+_$SUITE_GROUP}.jsonl}"
+: > "$HUB_HTTP_LOG"
 for suite_part in "$SCRIPT_DIR"/suite.d/*.sh; do
     [ -e "$suite_part" ] || continue
     part_name=$(basename "$suite_part" .sh)
@@ -48,6 +52,15 @@ for suite_part in "$SCRIPT_DIR"/suite.d/*.sh; do
     echo "[-] Test group $part_name"
     . "$suite_part"
 done
+
+echo "[-] Checking the HTTP responses of the tests against docs/openapi.yaml..."
+if python3 -c 'import jsonschema, yaml' 2>/dev/null; then
+    python3 "$SCRIPT_DIR/check_openapi_responses.py" "$HUB_HTTP_LOG"
+elif [ -n "${CI:-}" ]; then
+    echo "[-] CI needs jsonschema and PyYAML for tests/check_openapi_responses.py"; exit 1
+else
+    echo "[!] No jsonschema or PyYAML for python3: the responses were not checked"
+fi
 
 echo "==========================================================="
 if [ -n "$SUITE_GROUP" ]; then

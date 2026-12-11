@@ -23,6 +23,8 @@ python3 "$SCRIPT_DIR/test_source_orphans.py"
 echo "[-] Running OpenAPI Specification Test Suite..."
 # --harness: the live contract tests run against hub_daemon_test (they skipped without a daemon)
 python3 "$SCRIPT_DIR/test_openapi.py" --harness --port 9262
+# tests/check_openapi_responses.py (run by tests/run_mock_suite.sh after the groups)
+python3 "$SCRIPT_DIR/test_check_openapi_responses.py"
 python3 "$SCRIPT_DIR/test_mqtt_ha_template.py"
 
 # 7. Device shell scripts run on the host (paths moved to a temp dir)

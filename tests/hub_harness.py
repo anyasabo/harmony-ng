@@ -21,6 +21,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -292,6 +293,18 @@ def source_address_for(host):
     return (host, 0) if host != "127.0.0.1" else None
 
 
+# HUB_HTTP_LOG: a file that gets each exchange as a JSON line, for tests/check_openapi_responses.py
+_HTTP_LOG = os.environ.get("HUB_HTTP_LOG")
+_http_log_lock = threading.Lock()
+
+
+def _log_exchange(method, path, status, content_type, body):
+    line = json.dumps({"method": method, "path": path, "status": status, "content_type": content_type,
+                       "body": body}) + "\n"
+    with _http_log_lock, open(_HTTP_LOG, "a", encoding="utf-8") as f:
+        f.write(line)
+
+
 def _http(host, port, method, path, data, headers, timeout):
     """(status, parsed JSON or text); status 0 on a connection error"""
     try:
@@ -301,9 +314,12 @@ def _http(host, port, method, path, data, headers, timeout):
         body = r.read().decode("utf-8", "replace")
         conn.close()
         try:
-            return r.status, json.loads(body)
+            parsed = json.loads(body)
         except ValueError:
-            return r.status, body
+            parsed = body
+        if _HTTP_LOG:
+            _log_exchange(method, path, r.status, r.getheader("Content-Type", ""), parsed)
+        return r.status, parsed
     except Exception as e:
         return 0, str(e)
 

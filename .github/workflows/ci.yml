@@ -225,8 +225,8 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - name: Install PyYAML (docs/openapi.yaml validation) and aioharmony (Logitech shim test)
-        run: python -m pip install pyyaml aioharmony==1.0.8
+      - name: Install PyYAML and jsonschema (docs/openapi.yaml checks) and aioharmony (Logitech shim test)
+        run: python -m pip install pyyaml jsonschema aioharmony==1.0.8
       - name: Show the host compiler
         run: gcc --version
       - name: Run Firmware Test Suite (group ${{ matrix.group }} of 4)

@@ -112,6 +112,8 @@ paths:
                 service: hub_daemon
                 version: 2.4.2
                 min_app_version: 1.3.0
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /ws:
     get:
@@ -147,6 +149,8 @@ paths:
           description: Switching protocols to WebSocket
         '401':
           description: Authentication enabled and no valid token
+        '503':
+          $ref: '#/components/responses/ServerBusy'
       x-websocket-messages:
         description: |
           Messages on the socket after the upgrade (docs/API.md section 10). Client messages are
@@ -284,6 +288,10 @@ paths:
                   baseTopic: harmony/hub
                   v2: true
                 has_icons: true
+        '401':
+          description: Authentication is on and the request has no valid credentials
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/system-info:
     get:
@@ -318,6 +326,8 @@ paths:
                 log_level_name: default
                 debug_logging: false
                 network_details: "=== Network Interfaces (/proc/net/dev) ===\n..."
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/disk-space:
     get:
@@ -341,6 +351,8 @@ paths:
                 cache_used_kb: 3296
                 cache_percent_free: 35
                 cache_shared: false
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/network-status:
     get:
@@ -380,6 +392,8 @@ paths:
                 wifi_usb_adapter: false
                 wifi_fallbacks: [OldNetwork]
                 ifconfig: "eth0      Link encap:Ethernet ..."
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/services:
     get:
@@ -397,6 +411,8 @@ paths:
                 rf_running: true
                 bt_enabled: true
                 bt_running: true
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/services/rf-toggle:
     post:
@@ -426,6 +442,8 @@ paths:
                 rf_enabled: true
         '500':
           description: The setting could not be saved (turning off only)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/services/bt-toggle:
     post:
@@ -456,6 +474,8 @@ paths:
                 bt_running: false
         '500':
           description: The setting could not be saved (turning off only)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/logs:
     get:
@@ -481,6 +501,8 @@ paths:
                 ok: true
                 source: daemon
                 logs: "[INFO] Harmony hub daemon listening on port 8089\n..."
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/icons:
     get:
@@ -497,6 +519,8 @@ paths:
                 - receiver.png
                 - gamepad.png
                 - apple_tv.png
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /assets/icons.tar.gz:
     get:
@@ -513,6 +537,8 @@ paths:
                 format: binary
         '404':
           description: The Hub has no icon archive
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/icons/archive:
     get:
@@ -530,6 +556,8 @@ paths:
                 format: binary
         '404':
           description: The Hub has no icon archive
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/custom-icons:
     get:
@@ -552,6 +580,8 @@ paths:
                   url: /assets/icons/custom_appletv.png
                   size: 3200
                   id: custom_appletv
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - Custom Icons
@@ -604,6 +634,8 @@ paths:
           description: The decoded image is larger than 16 KB
         '500':
           description: Flash storage write failure
+        '503':
+          $ref: '#/components/responses/ServerBusy'
         '507':
           description: No room for more custom icons (128 icons or 512 KB); delete some first
     delete:
@@ -639,6 +671,8 @@ paths:
                 deleted: custom_apple_tv_dark.png
         '400':
           description: Invalid or missing icon identifier
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/custom-icons/proxy-fetch:
     get:
@@ -668,6 +702,8 @@ paths:
           description: Image exceeds 2 MB limit
         '502':
           description: External download failed
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/auth/me:
     get:
@@ -686,6 +722,8 @@ paths:
                 authenticated: true
                 username: admin
                 role: admin
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/auth/token:
     post:
@@ -733,6 +771,8 @@ paths:
                 retry_after: 4
         '500':
           description: The session token could not be created
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/auth/logout:
     post:
@@ -751,6 +791,8 @@ paths:
               example:
                 ok: true
                 message: Logged out
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/auth/tokens-reset:
     post:
@@ -819,6 +861,8 @@ paths:
                     last_used_at: 0
         '500':
           description: The token file exists but cannot be read or parsed (left unchanged)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - Authentication & Users
@@ -921,6 +965,8 @@ paths:
           description: Username missing, or it is the only admin
         '404':
           description: Unknown user
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/users:
     get:
@@ -945,6 +991,8 @@ paths:
           description: Unauthorized
         '403':
           description: Forbidden (Admin role required)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - Authentication & Users
@@ -1043,6 +1091,8 @@ paths:
           description: Cannot delete sole admin account or missing username
         '404':
           description: User not found
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/settings:
     get:
@@ -1068,6 +1118,8 @@ paths:
                 legacy_enabled: false
                 update_repo: ""
                 update_repo_default: https://raw.githubusercontent.com/iranl/harmony-ng/ota4   # ota4-time64 on a v4-time64 Hub
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - System & Status
@@ -1120,6 +1172,8 @@ paths:
           description: "Unknown timezone (use a name from the list or a POSIX TZ string), or an update_repo that is not a usable URL (nothing is saved)"
         '500':
           description: The settings could not be saved
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/system-action:
     post:
@@ -1237,6 +1291,8 @@ paths:
                         raw: "0000 006d 0022 0002 0155 00aa ..."
                         port: 7
                         repeats: 3
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/devices:
     get:
@@ -1271,6 +1327,8 @@ paths:
                         raw: "0000 006d 0022 0002 0155 00aa ..."
                         port: 7
                         repeats: 3
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/device-save:
     post:
@@ -1345,6 +1403,8 @@ paths:
           description: 'No usable body, a timing field that is not a number, or a send delay outside 0..10000 ms; the body is {"ok": false} and nothing is saved. A stateSource the device cannot have or a stateProbe that cannot be used: {"ok": false, "error": "stateSource: ..."} or "stateProbe: ...", "at most 32 devices can have a probe" for a 33rd probe, and "at most 32 devices can have a state source" for a 33rd device with a source other than assumed (docs/API.md 13.1). A combined device also: two commands of one name in the same (transport, plugin) slot (case ignored), another type than Combined or plugin:<its plugin>, http or tcp null while still in use (with error)'
         '500':
           description: devices.json could not be written (ok false, with error)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/device-delete:
     post:
@@ -1387,6 +1447,8 @@ paths:
                   - {type: activity, id: "10", name: Watch TV, fields: [startSequence]}
                   - {type: remote_map, slot: 1, count: 1, keys: [activities/10/VolumeUp],
                      groups: [{type: activity, id: "10", name: Watch TV, count: 1}]}
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/device-commands:
     get:
@@ -1414,6 +1476,8 @@ paths:
                     raw: "0000 006d 0022 0002 0155 00aa ..."
                     port: 7
                     repeats: 3
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/command-save:
     post:
@@ -1461,8 +1525,12 @@ paths:
           description: commandId was given but not found on the device (ok false, with error)
         '409':
           description: oldName matches multiple commands on a Combined device without commandId or transport (ok false, with error)
+        '413':
+          description: The request body is larger than the Hub accepts
         '500':
           description: devices.json could not be written (ok false, with error)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/command-delete:
     post:
@@ -1497,6 +1565,8 @@ paths:
           description: command matches multiple commands on a Combined device without commandId or transport (ok false, with error)
         '500':
           description: devices.json could not be written (ok false, with error)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/commands-batch:
     post:
@@ -1547,8 +1617,12 @@ paths:
               example:
                 ok: true
                 count: 2
+        '413':
+          description: The request body is larger than the Hub accepts
         '500':
           description: devices.json could not be written (ok false, with error)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/activities:
     get:
@@ -1574,6 +1648,8 @@ paths:
                       - {type: Command, command: PowerOff, deviceId: "70321456"}
                 currentId: "-1"
                 state: 0
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/activity:
     get:
@@ -1592,6 +1668,8 @@ paths:
                 busy: false
                 queued: null
                 sending: false
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - Activities
@@ -1636,6 +1714,8 @@ paths:
           description: Only with dry_run, while a transition runs (Interlock busy)
         '500':
           description: The transition could not be built, for example an unknown activity id (Could not build the transition)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/current_activity:
     get:
@@ -1653,6 +1733,8 @@ paths:
                 busy: false
                 queued: null
                 sending: false
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/activity/help:
     post:
@@ -1699,6 +1781,8 @@ paths:
                 error: "Interlock busy"
         '500':
           description: The activity's commands could not be built, or no memory
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/activity/help/answer:
     post:
@@ -1738,6 +1822,8 @@ paths:
           description: Device is not waiting for a Help answer
         '409':
           description: The Help question is no longer valid (the Hub left the Help's activity, or it is older than 5 minutes)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/poweroff:
     post:
@@ -1771,6 +1857,8 @@ paths:
           description: Only with dry_run, while a transition runs (busy)
         '500':
           description: The transition could not be built
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/device-state:
     get:
@@ -1795,6 +1883,8 @@ paths:
                 devices:
                   - {device: "5", source: bt_link, available: true, power: "off", input: null, since: 1764768800, age: 1210}
                   - {device: "9", source: ha, available: false, power: unknown, input: null, volume: null, muted: null, playing: null, app: null, level: null, since: 1764768000, age: null}
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/sleep-timer:
     get:
@@ -1813,6 +1903,8 @@ paths:
                   value: {active: true, activity: "1", minutes: 30, endsAt: 1796031000, remainingS: 1712}
                 none:
                   value: {active: false, activity: null, minutes: null, endsAt: null, remainingS: null}
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - Activities
@@ -1848,6 +1940,8 @@ paths:
               example:
                 ok: false
                 error: "no activity running"
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     delete:
       tags:
         - Activities
@@ -1856,6 +1950,8 @@ paths:
       responses:
         '200':
           description: The timer's state (inactive)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/activity-cancel:
     post:
@@ -1871,6 +1967,8 @@ paths:
               example:
                 success: true
                 message: Activity cancelled / interlock reset
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/activity-progress:
     post:
@@ -1902,6 +2000,8 @@ paths:
                 ok: true
         '400':
           description: The body is not a JSON object
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/activity-save:
     post:
@@ -1952,6 +2052,8 @@ paths:
           description: 'No usable body: {"ok": false, "message": "Failed to save activity"}'
         '500':
           description: activities.json could not be written (ok false, with error)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/activity-delete:
     post:
@@ -1982,6 +2084,8 @@ paths:
                 ok: true
         '409':
           description: The activity is running; power off or start another activity first
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/activity-test-sequence:
     post:
@@ -2026,6 +2130,8 @@ paths:
               example:
                 ok: false
                 error: Too many steps (limit 64)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/sync:
     post:
@@ -2041,6 +2147,8 @@ paths:
               example:
                 ok: true
                 message: Configuration reloaded and synchronized
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/ir-send:
     post:
@@ -2164,6 +2272,8 @@ paths:
                 error: busy
         '500':
           description: The send failed ("error":"IR transmit failed")
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/pronto-blast:
     post:
@@ -2196,6 +2306,8 @@ paths:
           description: No pronto code given (Missing pronto parameter)
         '500':
           description: The send failed (IR send failed)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/capture:
     post:
@@ -2299,6 +2411,8 @@ paths:
           description: Missing code, or a code the IR encoder does not understand
         '500':
           description: The send failed (ok false, port, "error":"IR transmit failed")
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/button-press:
     post:
@@ -2335,6 +2449,8 @@ paths:
                 button: VolumeUp
         '400':
           description: Neither button nor command given (Missing command parameter)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/bt-mouse:
     post:
@@ -2393,6 +2509,8 @@ paths:
                 ok: true
         '400':
           description: target is not a Bluetooth address, or button is not a plain name
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/bt/reconnect:
     post:
@@ -2432,6 +2550,8 @@ paths:
                 message: Bluetooth reconnect triggered
         '400':
           description: target is not a Bluetooth address (XX:XX:XX:XX:XX:XX)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/bt-status:
     get:
@@ -2460,6 +2580,8 @@ paths:
                 running: true
                 connected: true
                 pairing: false
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/bt-pairing:
     post:
@@ -2503,6 +2625,8 @@ paths:
                 profile: keyboard
         '400':
           description: enable true without a device (Target device is required for Bluetooth pairing), a profile other than keyboard and ps3, or pages not a non-empty array of keyboard, media, mouse
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/bt-pairing-pin:
     post:
@@ -2573,6 +2697,8 @@ paths:
                 ok: true
         '400':
           description: bdaddr is not a Bluetooth address (XX:XX:XX:XX:XX:XX), or pages without bdaddr or not a non-empty array of keyboard, media, mouse
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/bt-disconnect:
     post:
@@ -2598,6 +2724,8 @@ paths:
                 ok: true
         '400':
           description: bdaddr is not a Bluetooth address (XX:XX:XX:XX:XX:XX)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/bt-link-device:
     post:
@@ -2631,6 +2759,8 @@ paths:
           description: no device with that id
         '500':
           description: devices.json could not be saved
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/bt-forget-host:
     post:
@@ -2703,6 +2833,8 @@ paths:
                 devices:
                   - {addr: "11:22:33:44:55:66", bdaddr: "11:22:33:44:55:66", name: Homatics B25, rssi: -52, pairing: true}
                 bdaddr: "11:22:33:44:55:66"
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/remote-scan:
     post:
@@ -2719,6 +2851,8 @@ paths:
                 ok: true
                 state: scanning
                 message: Bluetooth remote scan started
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/remote-scan-stop:
     post:
@@ -2735,6 +2869,8 @@ paths:
                 ok: true
                 state: idle
                 message: Bluetooth remote scan stopped
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/remote-pair:
     post:
@@ -2763,6 +2899,8 @@ paths:
                 message: Pair command issued to BTstack
         '400':
           description: bdaddr is not a Bluetooth address (XX:XX:XX:XX:XX:XX)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/remote-unpair:
     post:
@@ -2780,6 +2918,8 @@ paths:
                 state: standby
                 map_cleared: true
                 message: Bluetooth remote forgotten
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/remote-mapping:
     get:
@@ -2796,6 +2936,8 @@ paths:
                   name: Homatics B25
                   bdaddr: "11:22:33:44:55:66"
                 activities: {}
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/remote-mapping-save:
     post:
@@ -2821,6 +2963,8 @@ paths:
           description: Body of 256 KB or more (Mapping too large)
         '500':
           description: The file could not be written
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf:
     get:
@@ -2951,6 +3095,8 @@ paths:
                       key_lost_release: 0
                       key_lost_other: 2
                       last_seen_s: 14
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/status-changed:
     post:
@@ -2979,6 +3125,8 @@ paths:
           description: Body is not a JSON object
         '403':
           description: Not from loopback
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/status:
     get:
@@ -2992,6 +3140,8 @@ paths:
       responses:
         '200':
           description: RF status (see GET /api/rf)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/pair:
     get:
@@ -3018,6 +3168,8 @@ paths:
           description: slot is not 0, all or 1 to 6
         '409':
           description: RF OTA update in progress, or the slot holds a remote (unpair it first)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - RF & Remote
@@ -3042,6 +3194,8 @@ paths:
           description: slot is not 0, all or 1 to 6
         '409':
           description: RF OTA update in progress, or the slot holds a remote (unpair it first)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/sleep:
     get:
@@ -3070,6 +3224,8 @@ paths:
                 ok: true
         '409':
           description: RF OTA update in progress
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - RF & Remote
@@ -3094,6 +3250,8 @@ paths:
                 ok: true
         '409':
           description: RF OTA update in progress
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/wake:
     post:
@@ -3132,6 +3290,8 @@ paths:
                 status: error
                 slot: 1
                 ok: false
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/push-icon:
     get:
@@ -3174,6 +3334,8 @@ paths:
           description: RF OTA update in progress
         '500':
           description: The background worker could not be started
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - RF & Remote
@@ -3213,6 +3375,8 @@ paths:
           description: RF OTA update in progress
         '500':
           description: The background worker could not be started
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/pull-config:
     get:
@@ -3240,6 +3404,8 @@ paths:
           description: The remote in this slot is a Companion (Companion remotes do not support config pull), or slot is not 1 to 6
         '409':
           description: RF OTA update in progress
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - RF & Remote
@@ -3265,6 +3431,8 @@ paths:
           description: The remote in this slot is a Companion (Companion remotes do not support config pull), or slot is not 1 to 6
         '409':
           description: RF OTA update in progress
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/remote-direct-buttons:
     get:
@@ -3289,6 +3457,8 @@ paths:
                 page1: []
                 page2: []
                 buttons: {}
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - RF & Remote
@@ -3327,6 +3497,8 @@ paths:
           description: RF OTA update in progress
         '500':
           description: The file could not be written (Could not save the direct buttons (flash full?))
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/log-level:
     get:
@@ -3349,6 +3521,8 @@ paths:
               example:
                 log_level: 2
                 ok: true
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - RF & Remote
@@ -3369,6 +3543,8 @@ paths:
               example:
                 log_level: 2
                 ok: true
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/send:
     get:
@@ -3392,6 +3568,8 @@ paths:
                 status: sent
         '409':
           description: RF OTA update in progress
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/stop-pair:
     get:
@@ -3405,6 +3583,8 @@ paths:
             application/json:
               example:
                 status: pairing_stopped
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - RF & Remote
@@ -3416,6 +3596,8 @@ paths:
             application/json:
               example:
                 status: pairing_stopped
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/restart:
     post:
@@ -3436,6 +3618,8 @@ paths:
               example:
                 ok: true
                 status: restart_scheduled
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/unpair:
     post:
@@ -3463,6 +3647,8 @@ paths:
           description: slot is not 0, all or 1 to 6
         '409':
           description: RF OTA update in progress
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     get:
       tags:
         - RF & Remote
@@ -3488,6 +3674,8 @@ paths:
           description: slot is not 0, all or 1 to 6
         '409':
           description: RF OTA update in progress
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/remote-config:
     get:
@@ -3538,6 +3726,8 @@ paths:
                 powerDebug: false
                 language: en
                 language_id: 0
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - RF & Remote
@@ -3613,6 +3803,8 @@ paths:
           description: RF OTA update in progress
         '500':
           description: The settings were sent to the remote but could not be saved on the Hub
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/layer:
     get:
@@ -3631,6 +3823,8 @@ paths:
                     'on': false
                     activity: ''
                     name: ''
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - RF & Remote
@@ -3679,6 +3873,8 @@ paths:
                     'on': false
                     activity: ''
                     name: ''
+        '503':
+          $ref: '#/components/responses/ServerBusy'
   /api/rf/push-config:
     get:
       tags:
@@ -3695,6 +3891,8 @@ paths:
           description: RF OTA update in progress
         '500':
           description: The push could not be started (config push not started)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - RF & Remote
@@ -3710,6 +3908,8 @@ paths:
           description: RF OTA update in progress
         '500':
           description: The push could not be started (config push not started)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/sync:
     get:
@@ -3726,6 +3926,8 @@ paths:
                   value: {status: synced}
                 otaInProgress:
                   value: {status: ota_in_progress, ok: true}
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/ota-status:
     get:
@@ -3747,6 +3949,8 @@ paths:
                 sent_chunks: 0
                 total_chunks: 0
                 error: ""
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf/ota-start:
     post:
@@ -3803,6 +4007,8 @@ paths:
                     slot: 1
                     error: 'This remote does not report the Linux 6.18 system: switch it over USB first (tools/install_remote_kernel6.py). A remote already on 6.18 needs one install over USB (remote/deploy_remote.py), then it can be updated over RF'
                     ok: false
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/ui-remote-layout:
     get:
@@ -3819,6 +4025,8 @@ paths:
                 layouts:
                   "123456":
                     grid: []
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - UI Remote Layout
@@ -3847,6 +4055,8 @@ paths:
           description: Body of 256 KB or more (Mapping too large)
         '500':
           description: The file could not be written
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf-mapping:
     get:
@@ -3873,6 +4083,8 @@ paths:
                     VolumeUp: {type: command, action: device_cmd, deviceId: "70321456", command: VolumeUp}
                     PowerOffActivity: {type: command, action: poweroff}
                 devices: {}
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf-mapping-save:
     post:
@@ -3907,6 +4119,8 @@ paths:
           description: Body of 256 KB or more (Mapping too large)
         '500':
           description: The file could not be written
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/rf-mapping-copy:
     post:
@@ -3959,6 +4173,8 @@ paths:
           description: Nothing selected, or only the settings to a destination without a screen; nothing written
         '500':
           description: The copy could not be written
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/mqtt-status:
     get:
@@ -3978,6 +4194,8 @@ paths:
                 baseTopic: harmony/hub
                 v2: true
                 config: {enabled: true, host: 192.168.1.50, port: 1883, username: homeassistant, baseTopic: harmony/hub, clientId: harmony_hub, discoveryPrefix: homeassistant, haDiscovery: true, has_password: true}
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/mqtt-save:
     post:
@@ -4028,6 +4246,8 @@ paths:
           description: No usable body (Invalid parameters)
         '500':
           description: The settings could not be saved
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/device-net-test:
     post:
@@ -4057,6 +4277,8 @@ paths:
           description: Not an HTTP or TCP device
         '404':
           description: No device with that id, or no command of that name
+        '503':
+          $ref: '#/components/responses/ServerBusy'
   /api/device-net-pin-forget:
     post:
       tags:
@@ -4077,6 +4299,8 @@ paths:
           content:
             application/json:
               example: {ok: true, removed: true}
+        '503':
+          $ref: '#/components/responses/ServerBusy'
   /api/device-mqtt-test:
     post:
       tags:
@@ -4142,6 +4366,8 @@ paths:
                     frequency: 2412
                     security: WPA2
                     flags: "[WPA2-PSK-CCMP][ESS]"
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/wifi-test:
     post:
@@ -4179,6 +4405,8 @@ paths:
               example:
                 ok: false
                 error: "Incorrect Wi-Fi password"
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/wifi-forget:
     post:
@@ -4213,6 +4441,8 @@ paths:
           description: A Wi-Fi test, save or forget runs
         '500':
           description: The files could not be written
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/wifi-save:
     post:
@@ -4253,6 +4483,8 @@ paths:
           description: apply reboot while the last update left the kernel partition incomplete (kernel_incomplete of GET /api/update-status), or another Wi-Fi test, save or forget runs; nothing is saved
         '500':
           description: The settings could not be saved
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/usb-storage:
     get:
@@ -4271,6 +4503,8 @@ paths:
           content:
             application/json:
               example: {ok: true, mode: usb, device: /dev/sda1, total_kb: 7800000, free_kb: 7700000, disks: [], busy: false, message: ""}
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - System & Status
@@ -4302,6 +4536,8 @@ paths:
           description: Unknown action, or setup without a listed disk or without confirm true
         '409':
           description: An action is already running
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/ethernet-save:
     post:
@@ -4345,6 +4581,8 @@ paths:
           description: Static values that cannot work (the error says which, for example "Static mode needs a valid IPv4 address"), or no usable body (Invalid parameters)
         '500':
           description: The settings could not be saved
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/update-status:
     get:
@@ -4439,6 +4677,8 @@ paths:
                       branch: {type: [string, "null"]}
                       commit: {type: string}
                       version: {type: string}
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/update-channel:
     post:
@@ -4486,6 +4726,8 @@ paths:
           description: A development channel while authentication is off (every LAN client is an admin then)
         '409':
           description: An update runs or the services restart after one
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/update-dev-builds:
     get:
@@ -4524,6 +4766,8 @@ paths:
           description: Authentication is off, or a user-role account
         '502':
           description: The list could not be fetched or is not valid
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/update-check:
     get:
@@ -4556,6 +4800,8 @@ paths:
                 status: auth_required
                 error: "Enable authentication before using a development build channel: a development build runs untested code as root on the Hub"
                 channel: nightly
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - Updates & Maintenance
@@ -4604,6 +4850,8 @@ paths:
                 status: auth_required
                 error: "Enable authentication before using a development build channel: a development build runs untested code as root on the Hub"
                 channel: nightly
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/update-apply:
     post:
@@ -4643,6 +4891,8 @@ paths:
                 status: auth_required
                 error: "Enable authentication before using a development build channel: a development build runs untested code as root on the Hub"
                 channel: nightly
+        '503':
+          $ref: '#/components/responses/ServerBusy'
       requestBody:
         required: false
         description: |
@@ -4701,6 +4951,8 @@ paths:
           description: Unknown target (Export target not found)
         '409':
           description: Another import or export is still running after a wait of 1 s
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /import:
     post:
@@ -4751,6 +5003,8 @@ paths:
           description: Body over 2 MB
         '500':
           description: 'The files could not be written (Import failed: could not write the files)'
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/plugins:
     get:
@@ -4785,6 +5039,8 @@ paths:
                   total_formatted: 16.0 MB
                   free_formatted: 8.0 MB
                   used_formatted: 8.0 MB
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     delete:
       tags:
         - Plugins
@@ -4812,6 +5068,8 @@ paths:
           description: Plugin not installed
         '409':
           description: A plugin install is running
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/plugins/uninstall:
     post:
@@ -4847,6 +5105,8 @@ paths:
           description: Plugin not installed
         '409':
           description: A plugin install is running
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/plugins/marketplace:
     get:
@@ -4876,6 +5136,8 @@ paths:
                     description: Roku External Control Protocol driver
                     download_url: https://github.com/iranl/harmony-ng-plugins/releases/download/roku-ecp-v1.1.0/roku-ecp-plugin.tar.gz
                     sha256: 0000000000000000000000000000000000000000000000000000000000000000
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/plugins/repositories:
     get:
@@ -4891,6 +5153,8 @@ paths:
                 ok: true
                 repositories:
                   - https://raw.githubusercontent.com/iranl/harmony-ng-plugins/main/repository.json
+        '503':
+          $ref: '#/components/responses/ServerBusy'
     post:
       tags:
         - Plugins
@@ -4930,6 +5194,8 @@ paths:
           description: Invalid JSON body, or an unknown action or a URL that could not be added or removed (Failed to update repositories)
         '403':
           description: Authentication is off
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/plugins/install:
     post:
@@ -4980,6 +5246,8 @@ paths:
           description: Body over 2 MB, or archive over 1 MB
         '502':
           description: The Hub could not download the URL (the web UIs may then download it in the browser and upload it with the catalog sha256)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/plugins/pull:
     post:
@@ -5014,6 +5282,8 @@ paths:
           description: Authentication is off
         '409':
           description: Another plugin install is running
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/plugins/pair:
     post:
@@ -5076,6 +5346,8 @@ paths:
                 message: Paired
         '400':
           description: 'Invalid JSON body, Missing or invalid plugin id, host or port, or the plugin answer with ok false. Without an answer in 15 s: {"ok": false, "stage": "error", "message": "Device did not respond or pairing timed out"}'
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/plugins/action:
     post:
@@ -5122,8 +5394,74 @@ paths:
           description: Plugin not installed
         '409':
           description: A start, stop, restart or install of this plugin is already running
+        '503':
+          $ref: '#/components/responses/ServerBusy'
+
+  # Old paths: each one is the same as the current path it refers to ("Also available under" in
+  # its description). tests/check_openapi_responses.py follows these references.
+  /api/activity-reset:
+    $ref: '#/paths/~1api~1activity-cancel'
+  /api/activity-start:
+    $ref: '#/paths/~1api~1activity'
+  /api/activity-stop:
+    $ref: '#/paths/~1api~1poweroff'
+  /api/bt-toggle:
+    $ref: '#/paths/~1api~1services~1bt-toggle'
+  /api/interlock-reset:
+    $ref: '#/paths/~1api~1activity-cancel'
+  /api/mqtt-publish:
+    $ref: '#/paths/~1api~1button-press'
+  /api/new-device:
+    $ref: '#/paths/~1api~1device-save'
+  /api/reload:
+    $ref: '#/paths/~1api~1sync'
+  /api/remote-pair-status:
+    $ref: '#/paths/~1api~1remote-status'
+  /api/rf-toggle:
+    $ref: '#/paths/~1api~1services~1rf-toggle'
+  /api/update-check-state:
+    $ref: '#/paths/~1api~1update-check'
+  /api/v1/bt/mouse:
+    $ref: '#/paths/~1api~1bt-mouse'
+  /bt/command:
+    $ref: '#/paths/~1api~1command-save'
+  /bt/delete-command:
+    $ref: '#/paths/~1api~1command-delete'
+  /bt/reconnect:
+    $ref: '#/paths/~1api~1bt~1reconnect'
+  /ethernet:
+    $ref: '#/paths/~1api~1ethernet-save'
+  /ir/command:
+    $ref: '#/paths/~1api~1command-save'
+  /ir/commands-batch:
+    $ref: '#/paths/~1api~1commands-batch'
+  /ir/delete-command:
+    $ref: '#/paths/~1api~1command-delete'
+  /ir/delete-device:
+    $ref: '#/paths/~1api~1device-delete'
+  /ir/device:
+    $ref: '#/paths/~1api~1device-save'
+  /ir/device-mqtt:
+    $ref: '#/paths/~1api~1device-save'
+  /ir/device-power:
+    $ref: '#/paths/~1api~1device-save'
+  /ir/new-device:
+    $ref: '#/paths/~1api~1device-save'
+  /ir/send:
+    $ref: '#/paths/~1api~1ir-send'
+  /mqtt:
+    $ref: '#/paths/~1api~1mqtt-save'
+  /system:
+    $ref: '#/paths/~1api~1system-action'
+  /wifi:
+    $ref: '#/paths/~1api~1wifi-save'
 
 components:
+  responses:
+    ServerBusy:
+      description: |
+        Every worker of the Hub is busy (hub_daemon.c): the Hub closes the connection with this
+        status and an empty body before it reads the request. Any request can get it. Try again.
   securitySchemes:
     basicAuth:
       type: http
