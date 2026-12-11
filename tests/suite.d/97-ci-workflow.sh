@@ -27,3 +27,6 @@ python3 "$SCRIPT_DIR/test_coverage_map.py"
 
 # scripts/draft_release_notes.py: the draft of the release notes from saved pull requests
 python3 "$SCRIPT_DIR/test_draft_release_notes.py"
+
+# build/check_elf_stack.py: compile_all.sh fails if a Hub program or library has an executable stack
+python3 "$SCRIPT_DIR/test_check_elf_stack.py"

@@ -105,7 +105,16 @@ NOPIE="-no-pie -Wl,-z,max-page-size=4096"
 # A host build keeps the host's defaults: a 4 KB max page size would not load on a 16 KB-page
 # kernel (Raspberry Pi 5)
 [ "$HOST_BUILD" = 1 ] && NOPIE=""
-CFLAGS="-Wall -Os -flto -s -DNDEBUG -ffunction-sections -fdata-sections -Wl,--gc-sections $NOPIE"
+# -z noexecstack: some objects of the Bootlin libgcc and uClibc have no .note.GNU-stack section, and
+# the linker then marks the whole program "stack executable" (readelf -lW: GNU_STACK RWE). CI checks
+# the result with build/check_elf_stack.py. -Wformat=2 without -Wformat-nonliteral: the format
+# tables in hub_mqtt_ha.c, http_client.c and custom_icon_registry.c are not string literals.
+# WERROR=1 (CI) makes each warning an error. WARN and LDHARDEN are also for hub_fetch and
+# libbearssl.so.0 below, which do not use CFLAGS.
+WARN="-Wall -Wformat=2 -Wno-format-nonliteral"
+[ "${WERROR:-0}" = 1 ] && WARN="$WARN -Werror"
+LDHARDEN="-Wl,-z,noexecstack"
+CFLAGS="$WARN -Os -flto -s -DNDEBUG -ffunction-sections -fdata-sections -Wl,--gc-sections $LDHARDEN $NOPIE"
 [ "${LINK:-dynamic}" = static ] && CFLAGS="$CFLAGS -static"
 # The commit the Hub reports (/api/status and the OTA status said "dev" for every release)
 GIT_COMMIT=$(git -C "$REPO_ROOT" rev-parse --short HEAD 2>/dev/null || echo dev)
@@ -215,7 +224,7 @@ build_bearssl() {
     fi
     # only the listed names are exported; what they do not reach is dropped
     { echo "{ global:"; grep -v '^#' "$BEARSSL_EXPORTS" | sed '/^$/d; s/$/;/'; echo "local: *; };"; } > "$BEARSSL_OUT/exports.map"
-    "$CC" -shared -s -Wl,--gc-sections -Wl,--version-script="$BEARSSL_OUT/exports.map" \
+    "$CC" -shared -s -Wl,--gc-sections $LDHARDEN -Wl,--version-script="$BEARSSL_OUT/exports.map" \
         -Wl,-soname,"$BEARSSL_SONAME" -o "$LIB/$BEARSSL_SONAME" "$BEARSSL_OUT"/pic/*.o
     check_needed "$LIB/$BEARSSL_SONAME" "$LIBC_SO "
     echo "$stamp" > "$BEARSSL_OUT/stamp"
@@ -226,8 +235,8 @@ build_bearssl() {
 build_fetch() {
     build_bearssl
     echo "[-] Building hub_fetch..."
-    "$CC" -Wall -Os -s -DNDEBUG -DHUB_BUILD_DATE_UTC=$(date -u +%Y%m%d) -ffunction-sections -fdata-sections \
-        -Wl,--gc-sections $NOPIE -Ipayload/source -I"$BEARSSL_DIR/inc" -o "$BIN/hub_fetch" \
+    "$CC" $WARN -Os -s -DNDEBUG -DHUB_BUILD_DATE_UTC=$(date -u +%Y%m%d) -ffunction-sections -fdata-sections \
+        -Wl,--gc-sections $LDHARDEN $NOPIE -Ipayload/source -I"$BEARSSL_DIR/inc" -o "$BIN/hub_fetch" \
         payload/source/hub_fetch.c payload/source/tls_client.c payload/source/http_client.c \
         -L"$LIB" -l:"$BEARSSL_SONAME"
     check_needed "$BIN/hub_fetch" "$BEARSSL_SONAME $LIBC_SO "
@@ -572,7 +581,25 @@ for f in hub_util hub_fetch hub_btstack hub_daemon hub_sntp hub_rf hub_usbwifi; 
         rm -f "$OUT/$f"
     fi
 done
+# The BearSSL library only when this run linked it (build_bearssl): a target such as "daemon" does
+# not link it, and an older copy is not part of this build
+BUILT_LIB=""
+[ -f "$LIB/$BEARSSL_SONAME" ] && [ "$LIB/$BEARSSL_SONAME" -nt "$BUILD_STAMP" ] && BUILT_LIB="$LIB/$BEARSSL_SONAME"
 rm -f "$BUILD_STAMP"
+
+# No program or library of this build has an executable stack (LDHARDEN above). The remote
+# targets (remote, elite) exit before this point: their ARM links do not use LDHARDEN yet.
+STACK_CHECK="$BUILT_LIB"
+for f in $BUILT; do STACK_CHECK="$STACK_CHECK $BIN/$f"; done
+if [ -n "$STACK_CHECK" ]; then
+    if [ -n "$PYTHON" ]; then
+        # a failed check also drops the BearSSL stamp: else the next run keeps the cached library,
+        # which is older than its BUILD_STAMP, and does not check it again
+        "$PYTHON" "$SCRIPT_DIR/check_elf_stack.py" $STACK_CHECK || { rm -f "$BEARSSL_OUT/stamp"; exit 1; }
+    else
+        echo "[!] No Python: the executable stack check (build/check_elf_stack.py) did not run" >&2
+    fi
+fi
 
 echo "Updating MANIFEST.txt and FILES..."
 cd "$BIN"

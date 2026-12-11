@@ -290,7 +290,8 @@ jobs:
       - name: Compile Hub MIPS Binaries
         run: |
           chmod +x build/*.sh
-          ./build/compile_all.sh hub
+          # each compiler warning fails the job (build/compile_all.sh)
+          WERROR=1 ./build/compile_all.sh hub
           file payload/bin/hub_daemon payload/bin/hub_rf
           ls -lh payload/bin/hub_*
 
