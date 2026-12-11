@@ -81,7 +81,8 @@ INCLUDES="-Ipayload/source/hub_btstack -Ipayload/source -Ibuild/tmp/btstack/src 
 # -no-pie and the page size: gcc 15 (2026.08-1) defaults to PIE; gcc 5.4 (2017.05) knows neither
 NOPIE="-no-pie -Wl,-z,max-page-size=4096"
 [ "${TOOLCHAIN_VER:-}" = "2017.05" ] && NOPIE=""
-CFLAGS="-Os -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -static -DNDEBUG -ffunction-sections -fdata-sections -Wl,--gc-sections $NOPIE"
+# -z noexecstack: as in compile_all.sh, which checks the result (build/check_elf_stack.py)
+CFLAGS="-Os -Wall -Wextra -Wno-unused-parameter -Wno-unused-function -static -DNDEBUG -ffunction-sections -fdata-sections -Wl,--gc-sections -Wl,-z,noexecstack $NOPIE"
 CFLAGS=$(echo "$CFLAGS" | sed "s/ -static//")
 
 BTSTACK_SRCS="

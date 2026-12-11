@@ -162,7 +162,7 @@ build_bearssl() {
     BEARSSL_DIR="$BEARSSL_DIR" sh "$SCRIPT_DIR/fetch_bearssl.sh"
     bearssl_commit=$(cat "$BEARSSL_DIR/.bearssl_commit")
     cc_ver=$("$CC" -dumpversion 2>/dev/null || echo unknown)
-    stamp="$bearssl_commit $CC $cc_ver $BEARSSL_SONAME $(md5sum < "$BEARSSL_EXPORTS" | cut -c1-32) 2"
+    stamp="$bearssl_commit $CC $cc_ver $BEARSSL_SONAME $(md5sum < "$BEARSSL_EXPORTS" | cut -c1-32) 3"  # 3: linked with -z noexecstack
     if [ -f "$LIB/$BEARSSL_SONAME" ] && [ "$(cat "$BEARSSL_OUT/stamp" 2>/dev/null)" = "$stamp" ]; then
         return 0
     fi

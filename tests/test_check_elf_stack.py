@@ -62,6 +62,10 @@ class Main(unittest.TestCase):
         self.assertEqual(self.run_main(elf32(">", [(check.PT_GNU_STACK, 7)])), 1)
         self.assertEqual(self.run_main(elf32(">", [(PT_LOAD, 5)])), 1)
 
+    def test_a_file_that_is_not_elf_fails_with_a_message(self):
+        self.assertEqual(self.run_main(b"#!/bin/sh\n"), 1)
+        self.assertEqual(self.run_main(b"\x7fELF\x01\x02"), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
