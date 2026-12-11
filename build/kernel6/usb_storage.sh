@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Data and cache on a USB stick (Linux 6.18 Hub system): an ext4 stick, formatted by the Hub with
 # the user's consent, holds the overlay's writable layer (data/upper, data/work) and /cache
 # (cache/). The flash keeps the boot state: /cache/kernel6 (flags, a staged root file system,
@@ -92,7 +93,7 @@ setup)
     # the stick may be mounted (USB Storage card): it goes
     for m in $(grep "^${dev%[0-9]}" /proc/mounts | cut -d' ' -f2); do umount "$m" || die "$m busy"; done
     used=$(du -sk /overlay/upper /cache | awk '{ s += $1 } END { print s }')
-    size=$(( $(cat /sys/block/$(basename "${dev%[0-9]}")/size) / 2 ))
+    size=$(( $(cat "/sys/block/$(basename "${dev%[0-9]}")/size") / 2 ))
     [ "$size" -gt $((used * 2 + 65536)) ] || die "$dev is too small ($size KB, data and cache use $used KB)"
 
     # after the services stop, every failure starts them again: the web UI shows the error

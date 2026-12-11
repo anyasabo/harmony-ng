@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Remote test init: RAM only. Mounts nothing from flash and does not attach UBI (u-boot env,
 # ubl and u-boot are read-only in the device tree; "ubi" is writable, so attach it only by
 # hand: an attach can write, e.g. scrub a block with bit flips). Gives a shell on ttyS2.

@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Hub BT Reconnect: fast reconnect tries for 30 seconds after activity start
 PID_FILE="/tmp/hub_bt_reconnect.pid"
 LOG="/tmp/harmony-bt-reconnect.log"

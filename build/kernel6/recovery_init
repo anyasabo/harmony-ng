@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Emergency RAM-booted recovery init (harmony-hub-recovery.uImage, loaded via tools/uboot_mm_load.py).
 # Brings up /mnt/data + /cache (from flash), Dropbear SSH, and USB Gadget NCM (192.168.7.1) so
 # tools/install_kernel6.py 192.168.7.1 can re-flash the Hub normally.
@@ -14,7 +15,7 @@ D=/mnt/data
 if grep -q ' /mnt/data ' /proc/mounts; then
     for d in data etc home root kernel6; do
         mkdir -p "$D/$d"
-        rm -rf "/$d"
+        rm -rf "/${d:?}"
         ln -s "$D/$d" "/$d"
     done
 else
@@ -40,8 +41,7 @@ echo gadget > "$R" 2>/dev/null || echo "recovery: cannot set USB role to gadget"
 modprobe usb_f_ncm
 grep -q ' /sys/kernel/config ' /proc/mounts || mount -t configfs none /sys/kernel/config
 G=/sys/kernel/config/usb_gadget/hub
-if [ ! -d "$G" ]; then
-    mkdir -p "$G" && cd "$G"
+if [ ! -d "$G" ] && mkdir -p "$G" && cd "$G"; then
     echo 0x046d > idVendor
     echo 0xc129 > idProduct
     echo 0x1097 > bcdDevice

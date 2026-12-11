@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # harmony-ng hub_sshd
 # The Hub's SSH server start. rcS.local and init.sh copy this file to /usr/sbin/dropbear, the path
 # the stock boot script starts (a copy, so it needs nothing else in /data/harmony and keeps working

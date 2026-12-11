@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Phase 2 test init: RAM only. Mounts nothing from flash and never writes it (all mtd
 # partitions are read-only in the device tree). Gives a shell on the serial console.
 /bin/busybox --install -s /bin

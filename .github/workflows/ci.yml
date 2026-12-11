@@ -45,6 +45,16 @@ jobs:
             echo "kernel=false" >> "$GITHUB_OUTPUT"
           fi
 
+  lint-shell:
+    # ShellCheck on every shell script, warnings and errors (the version and the file list are in
+    # tests/shellcheck.sh, which also runs locally)
+    name: Lint Shell Scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: ShellCheck
+        run: tests/shellcheck.sh
+
   check-version-sync:
     name: Check Version Consistency
     runs-on: ubuntu-latest

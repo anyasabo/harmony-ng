@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Harmony Hub factory reset: back to the stock Logitech firmware, with harmony-ng's data and
 # secrets removed. This is the Hub's only reset: the web UI / API action runs it on the Hub
 # (as /data/harmony/bin/factory_reset.sh) and tools/factory_reset.py sends it to the Hub and runs

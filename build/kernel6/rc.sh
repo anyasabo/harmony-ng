@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Boot script of the Linux 6.18 Hub system, started by its init (build/kernel6/init.c) as PID 1:
 #   root file system boot  /etc/init.d/rcS of the overlay root (build/build_rootfs6.sh)
 #   fallback boot          /cache/kernel6/rc.sh (the root partition holds no root file system of
@@ -229,7 +230,8 @@ usb_wifi_driver() {
         [ -e "$f" ] || continue
         m=$(cat "$f")
         grep "^alias ${m%%d*}" "/lib/modules/$(uname -r)/modules.alias" |
-            grep -e ' mt76x[02]u$' -e ' rtw88_88[0-9][0-9][abc]u$' | while read -r a pat d; do
+            grep -e ' mt76x[02]u$' -e ' rtw88_88[0-9][0-9][abc]u$' | while read -r _ pat d; do
+                # shellcheck disable=SC2254 # $pat is a glob of modules.alias
                 case "$m" in $pat) echo "$d"; break ;; esac
             done | grep . && return 0
     done

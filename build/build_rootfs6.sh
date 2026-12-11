@@ -27,6 +27,7 @@ OUT="${OUT:-$REPO_ROOT/build/output/kernel6}"
 DYN="$REPO_ROOT/build/output/kernel6/bin"   # system tools (busybox, dropbear, wpa_supplicant, BlueZ)
 HNG="$REPO_ROOT/payload/bin"                # Harmony-NG binaries (hub_util)
 TC_ROOT=""
+# shellcheck disable=SC2043 # a list of one toolchain folder
 for t in "$REPO_ROOT/build/toolchains"/mips32--uclibc--stable-2026.08-1; do
     [ -d "$t/bin" ] && { TC_ROOT="$t"; break; }
 done

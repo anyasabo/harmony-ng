@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Harmony Hub User Management Tool (CLI / SSH)
 # Manages /data/harmony/config/users.json and /data/harmony/webui_auth.conf
 
@@ -290,7 +291,7 @@ print_switch_check() {
     grep -q '"auth_enabled"[[:space:]]*:[[:space:]]*true' "$USERS_JSON" 2>/dev/null || return 0
     _own=""
     case "$cmd" in set-admin|add-user) _own="$user" ;; esac
-    _list=$(json_accounts | while IFS=: read -r u h r; do [ "$u" = "$_own" ] || echo "    account $u ($r)"; done)
+    _list=$(json_accounts | while IFS=: read -r u _ r; do [ "$u" = "$_own" ] || echo "    account $u ($r)"; done)
     tokens_json="${USERS_JSON%/*}/tokens.json"
     if [ -f "$tokens_json" ]; then
         _list="$_list
@@ -317,6 +318,7 @@ $(awk '
         echo "$_list"
     fi
 }
+# shellcheck disable=SC2154 # rc is set in the trap itself
 trap 'rc=$?; [ "$rc" = "0" ] && print_switch_check; rm -f "$ACCOUNTS"; exit $rc' EXIT
 trap 'rm -f "$ACCOUNTS" "$TMP_CONF" "$USERS_JSON.tmp" "${USERS_JSON%/*}/tokens.json.tmp"; exit 1' INT TERM HUP
 

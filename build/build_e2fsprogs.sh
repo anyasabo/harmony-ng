@@ -12,6 +12,7 @@ E2_SHA256=5a33dc047fd47284bca4bb10c13cfe7896377ae3d01cb81a05d406025d99e0d1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 TC_ROOT=""
+# shellcheck disable=SC2043 # a list of one toolchain folder
 for t in "$REPO_ROOT/build/toolchains"/mips32--uclibc--stable-2026.08-1; do
     [ -d "$t/bin" ] && { TC_ROOT="$t"; break; }
 done

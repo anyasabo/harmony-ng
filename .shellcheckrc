@@ -1,0 +1,3 @@
+# ShellCheck options for the whole repository (tests/shellcheck.sh). tests/suite.d has its own.
+# SC1007: "CDPATH= cd" is the usual way to keep cd quiet and relative, not a mistyped assignment.
+disable=SC1007

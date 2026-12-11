@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Harmony remote service supervisor (/data/init.sh)
 # Follows the same pattern as Harmony Hub /data/harmony/init.sh with start/stop/restart/status,
 # plus "migrate" (also run at every start, and by remote_ui itself before it reads its config).

@@ -4,7 +4,6 @@ set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 
-SRC="$REPO_ROOT/payload/source/hub_btstack"
 BIN="$REPO_ROOT/payload/bin"
 OUT="$SCRIPT_DIR/output"
 # against the toolchain's shared uClibc-ng 1.0.59 (Bootlin 2026.08-1), the Linux 6.18 Hub system's C library

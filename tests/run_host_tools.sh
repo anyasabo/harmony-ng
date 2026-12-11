@@ -66,6 +66,7 @@ python3 "$SCRIPT_DIR/test_root_hub_lan.py"
 for suite_part in "$SCRIPT_DIR"/suite.d/*host-tools*.sh; do
     [ -e "$suite_part" ] || continue
     echo "[-] Test group $(basename "$suite_part" .sh)"
+    # shellcheck source=/dev/null # tests/shellcheck.sh checks each part on its own
     . "$suite_part"
 done
 

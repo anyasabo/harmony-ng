@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # update.sh - Hub OTA software check and apply script
 
 BB=""
@@ -34,7 +35,7 @@ TAR="$BB tar"
 CMD="${1:-apply}"
 SLOT_ARG="1"
 if [ "$CMD" = "remote" ] || [ "$CMD" = "elite" ]; then
-  if [ -n "${2:-}" ] && [ "$2" = "1" -o "$2" = "2" ]; then
+  if [ -n "${2:-}" ] && { [ "$2" = "1" ] || [ "$2" = "2" ]; }; then
     SLOT_ARG="$2"
     REPO_ARG="${3:-}"
     TOKEN_ARG="${4:-}"
@@ -116,7 +117,7 @@ if [ -z "$REPO_ARG" ] && [ -f /data/harmony/config/settings.json ]; then
   SET_REPO=$(sed -n 's/.*"update_repo"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' /data/harmony/config/settings.json 2>/dev/null | sed -n 1p)
   repo_ok "$SET_REPO" && REPO_ARG="$SET_REPO"
 fi
-if [ "$CMD" = "remote" -o "$CMD" = "elite" -o "$CMD" = "fetch-remote" -o "$CMD" = "fetch-remote-ota" -o "$CMD" = "repair-tls" ] && [ -z "$REPO_ARG" ] && [ -f /data/harmony/update_state.conf ]; then
+if { [ "$CMD" = "remote" ] || [ "$CMD" = "elite" ] || [ "$CMD" = "fetch-remote" ] || [ "$CMD" = "fetch-remote-ota" ] || [ "$CMD" = "repair-tls" ]; } && [ -z "$REPO_ARG" ] && [ -f /data/harmony/update_state.conf ]; then
   CONF_REPO=$(grep '^source=' /data/harmony/update_state.conf 2>/dev/null | cut -d= -f2- | tr -d '\r\n ')
   [ -n "$CONF_REPO" ] && REPO_ARG="$CONF_REPO"
 fi
@@ -751,6 +752,7 @@ icons_dest() {
 
 # The helpers built into hub_util are symlinks to it
 link_hub_util() {
+  # shellcheck disable=SC2043 # a list of one helper now
   for _app in hub_sntp; do
     [ -f "/data/harmony/bin/$_app" ] && [ ! -L "/data/harmony/bin/$_app" ] && rm -f "/data/harmony/bin/$_app" 2>/dev/null || true
     ln -sf /data/harmony/bin/hub_util "/data/harmony/bin/$_app" 2>/dev/null || true
@@ -828,7 +830,8 @@ get_local_version() {
   fi
   # If hub_daemon binary is installed, this Hub is running Harmony-NG v2+.
   # Heal any missing or stale 1.x version artifact.
-  local maj=$(echo "$v" | cut -d. -f1)
+  local maj
+  maj=$(echo "$v" | cut -d. -f1)
   if [ -x /data/harmony/bin/hub_daemon ] && { [ -z "$v" ] || [ "$maj" = "1" ]; }; then
     v="2.0.0"
     echo "$v" > /data/harmony/VERSION 2>/dev/null || true

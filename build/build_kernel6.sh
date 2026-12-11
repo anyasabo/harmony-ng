@@ -63,7 +63,8 @@ export SOURCE_DATE_EPOCH
 # the kernel's own build stamp (uname -v, the initramfs file times) and the uImage header
 # (mkimage reads SOURCE_DATE_EPOCH); user and host are fixed, the date in the C locale (as the
 # kernel's own default, init/Makefile) so the builder's locale does not change it
-export KBUILD_BUILD_TIMESTAMP="$(LC_ALL=C date -u -d "@$SOURCE_DATE_EPOCH")"
+KBUILD_BUILD_TIMESTAMP="$(LC_ALL=C date -u -d "@$SOURCE_DATE_EPOCH")"
+export KBUILD_BUILD_TIMESTAMP
 export KBUILD_BUILD_USER=harmony KBUILD_BUILD_HOST=harmony-ng KBUILD_BUILD_VERSION=1
 DTS=ar9330_logitech_harmony-hub
 LOADADDR=0x80060000

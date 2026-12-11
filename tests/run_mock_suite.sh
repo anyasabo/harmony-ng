@@ -46,6 +46,7 @@ for suite_part in "$SCRIPT_DIR"/suite.d/*.sh; do
         continue
     fi
     echo "[-] Test group $part_name"
+    # shellcheck source=/dev/null # tests/shellcheck.sh checks each part on its own
     . "$suite_part"
 done
 

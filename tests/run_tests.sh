@@ -47,7 +47,7 @@ run_api_tests() {
     # Wait for daemon to listen; give up when it exits or never answers
     echo "[-] Waiting for daemon to initialize..."
     local live=0
-    for i in $(seq 1 25); do
+    for _ in $(seq 1 25); do
         if ! kill -0 "$DAEMON_PID" 2>/dev/null; then
             break
         fi

@@ -59,7 +59,8 @@ if [ -z "${SOURCE_DATE_EPOCH:-}" ]; then
 fi
 export SOURCE_DATE_EPOCH
 # the kernel's build stamp (uname -v) and the uImage header (mkimage reads SOURCE_DATE_EPOCH)
-export KBUILD_BUILD_TIMESTAMP="$(LC_ALL=C date -u -d "@$SOURCE_DATE_EPOCH")"
+KBUILD_BUILD_TIMESTAMP="$(LC_ALL=C date -u -d "@$SOURCE_DATE_EPOCH")"
+export KBUILD_BUILD_TIMESTAMP
 export KBUILD_BUILD_USER=harmony KBUILD_BUILD_HOST=harmony-ng KBUILD_BUILD_VERSION=1
 
 MAKE=(make -j"$(nproc)" ARCH=arm CROSS_COMPILE=arm-linux-gnueabi-)

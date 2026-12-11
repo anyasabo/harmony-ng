@@ -1,0 +1,3 @@
+# ShellCheck options for tests/suite.d (tests/shellcheck.sh): the fragments have no first line,
+# because tests/run_mock_suite.sh sources them in bash.
+shell=bash
