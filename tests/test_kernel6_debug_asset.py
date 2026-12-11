@@ -12,7 +12,10 @@ from __future__ import annotations
 import pathlib
 import unittest
 
-import yaml
+try:
+    import yaml
+except ImportError:  # CI installs PyYAML (ci.yml); a local run without it skips the release test
+    yaml = None
 
 REPO_DIR = pathlib.Path(__file__).resolve().parent.parent
 FRAGMENT = REPO_DIR / "build" / "kernel6" / "harmony_hub.config"
@@ -35,6 +38,7 @@ class KernelDebugAsset(unittest.TestCase):
         self.assertLess(archive, text.index('build_with_initramfs "$WORK/initramfs.list"'))
         self.assertLess(archive, text.index('[ -n "$BUSYBOX" ] || exit 0'), "a build with no BusyBox stops there")
         self.assertIn('"$OUT_DIR/kernel6-debug.tar.xz"', text)
+        self.assertIn("> debug/BUILD", text)
 
     def test_archive_modules_are_installed_unstripped(self):
         text = BUILD.read_text()
@@ -48,6 +52,7 @@ class KernelDebugAsset(unittest.TestCase):
         self.assertNotIn("KBUILD_BUILD_VERSION=1\n", text)
         self.assertIn('KBUILD_BUILD_VERSION="${KBUILD_BUILD_VERSION:-1}"', text)
 
+    @unittest.skipIf(yaml is None, "PyYAML is not installed")
     def test_release_ships_the_archive(self):
         wf = yaml.safe_load(RELEASE.read_text())
         steps = wf["jobs"]["build-kernel6"]["steps"]
