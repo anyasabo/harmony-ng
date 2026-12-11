@@ -196,12 +196,19 @@ fi
 
 # kernel6-debug.tar.xz: the files that decode a crash record of this flash image, never on the Hub.
 # vmlinux is the flash image's own build (the initramfs images below link it again), the modules
-# are the Hub's set unstripped (rc.sh saves their bases with each crash record):
-#   scripts/faddr2line vmlinux FUNC+OFF
-#   addr2line -j .text -fie lib/modules/.../ath9k.ko $((ADDR - BASE))
+# are the Hub's set unstripped (rc.sh saves their bases with each crash record). BUILD names the
+# flash image (its sha256) and the build version of the oops header. The kernel has no KALLSYMS, so
+# an oops has addresses only (mips-linux-gnu-addr2line from the cross binutils):
+#   mips-linux-gnu-addr2line -fie vmlinux ADDR
+#   mips-linux-gnu-addr2line -j .text -fie lib/modules/.../ath9k.ko $((ADDR - BASE))
 echo "=== Building the debug archive ==="
 rm -rf debug && mkdir -p debug
-cp vmlinux System.map debug/ && cp .config debug/config
+cp vmlinux System.map debug/
+cp .config debug/config
+{
+    echo "build version (uname -v, #... in an oops): #$KBUILD_BUILD_VERSION"
+    echo "harmony-hub-flash.uImage sha256: $(sha256sum < "$OUT_DIR/harmony-hub-flash.uImage" | cut -d' ' -f1)"
+} > debug/BUILD
 "${MAKE[@]}" INSTALL_MOD_PATH="$WORK/debug-modroot" DEPMOD=true modules_install > /dev/null
 "${MAKE[@]}" M="$WORK/harmony_drivers" INSTALL_MOD_PATH="$WORK/debug-modroot" DEPMOD=true modules_install > /dev/null
 (cd "modset/$KREL_SET" && find . -name '*.ko') | while read -r m; do

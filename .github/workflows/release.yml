@@ -405,6 +405,7 @@ jobs:
         with:
           name: kernel6-debug
           path: build/output/kernel6/kernel6-debug.tar.xz
+          if-no-files-found: error
 
   build-android:
     name: Build Android APK
@@ -520,9 +521,8 @@ jobs:
             tar -czvf "${RELEASE_DIR}/harmony-hub-v${VERSION}.tar.gz" -C staging_hub .
             cp -f artifacts/hub-binaries/hub_daemon.gz "${RELEASE_DIR}/hub_daemon_v${VERSION}.gz"
           fi
-          if [ -f artifacts/kernel6-debug/kernel6-debug.tar.xz ]; then
-            cp -f artifacts/kernel6-debug/kernel6-debug.tar.xz "${RELEASE_DIR}/kernel6-debug-v${VERSION}.tar.xz"
-          fi
+          # no if: a release without the debug files of its kernel fails here
+          cp -f artifacts/kernel6-debug/kernel6-debug.tar.xz "${RELEASE_DIR}/kernel6-debug-v${VERSION}.tar.xz"
           if [ -d artifacts/hub-btstack-dev ]; then
             tar -czf "${RELEASE_DIR}/hub_btstack_dev_v${VERSION}.tar.gz" -C artifacts/hub-btstack-dev .
           fi
