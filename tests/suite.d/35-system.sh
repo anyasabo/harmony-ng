@@ -19,3 +19,5 @@ python3 "$SCRIPT_DIR/test_kernel_incomplete_gates.py"
 python3 "$SCRIPT_DIR/test_rc_fallback_serial.py"
 # The Linux 6.18 DTS: the ramoops area is RAM on 32 and 64 MB Hubs, clear of U-Boot and the kernel
 python3 "$SCRIPT_DIR/test_kernel6_dts_ramoops.py"
+# The Linux 6.18 kernel: each release has vmlinux and the unstripped modules of its flash image
+python3 "$SCRIPT_DIR/test_kernel6_debug_asset.py"
