@@ -1,6 +1,6 @@
 --- a/drivers/net/wireless/ath/ath9k/hw.c
 +++ b/drivers/net/wireless/ath/ath9k/hw.c
-@@ -1312,6 +1312,51 @@
+@@ -1312,6 +1312,52 @@
  	*coef_exponent = coef_exp - 16;
  }
  
@@ -26,9 +26,10 @@
 + * (a SoC reset of the WMAC, on a cold reset or with frames pending): the point that was tested.
 + * The chip is awake here (AR_RTC_FORCE_WAKE is written above).
 + *
-+ * [1] AR9331 Data Sheet, Atheros, December 2010 (SHA-256 34cc24ff...a3d081c2f8): page 18, the
-+ *     only crystal pins XTALI and XTALO, and page 54, section 5.3, the radio synthesizer uses the
-+ *     40 MHz crystal. ar933x_clocks_init takes the CPU PLL reference from the same bootstrap:
++ * [1] AR9331 Data Sheet, Atheros, December 2010 (SHA-256 34cc24ff...a3d081c2f8). PDF page 18
++ *     (printed 16): the only crystal pins XTALI and XTALO. PDF page 54 (printed 52), section 5.3:
++ *     the radio synthesizer uses the 40 MHz crystal. ar933x_clocks_init selects 40 or 25 MHz as
++ *     the CPU PLL reference from the bootstrap bit AR933X_BOOTSTRAP_REF_CLK_40:
 + *     https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/arch/mips/ath79/clock.c?h=v6.18.65#n157
 + * [2] No public source. Disassembly of /lib/modules/2.6.31-g89d565c/ath_hal.ko (with symbols) of
 + *     the stock firmware 4.15.600: the two copies of the step are at .text 0x19654 and 0x1980c.
@@ -52,7 +53,7 @@
  /* AR9330 WAR:
   * call external reset function to reset WMAC if:
   * - doing a cold reset
-@@ -1415,6 +1460,9 @@
+@@ -1415,6 +1461,9 @@
  		REG_CLR_BIT(ah, AR_CFG, AR_CFG_HALT_REQ);
  	}
  
