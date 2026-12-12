@@ -1883,6 +1883,11 @@ paths:
                   value: {ok: true, connected: true, instance: "8a0c5bd3e2c14b8f9d7e6a5b4c3d2e1f", name: "Home", since: 1764769000, devices: 12, notExported: 1}
                 none:
                   value: {ok: true, connected: false, instance: null, name: null, since: null, devices: 0, notExported: 0}
+        '500':
+          description: The status could not be built (out of memory)
+        '503':
+          $ref: '#/components/responses/ServerBusy'
+
   /api/ha-bridge/forget:
     post:
       tags:
@@ -1907,6 +1912,8 @@ paths:
           description: devices.json would reach 1000000 bytes
         '500':
           description: devices.json could not be read or written
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/device-state:
     get:
@@ -1933,6 +1940,8 @@ paths:
                   - {device: "9", source: ha, available: false, power: unknown, input: null, volume: null, muted: null, playing: null, app: null, level: null, since: 1764768000, age: null}
         '401':
           description: Authentication is on and the request has no valid credentials
+        '500':
+          description: Out of memory (ok false, with error)
         '503':
           $ref: '#/components/responses/ServerBusy'
     post:
@@ -2011,6 +2020,8 @@ paths:
           content:
             application/json:
               example: {ok: false, error: too many reports, retry_after: 1}
+        '503':
+          $ref: '#/components/responses/ServerBusy'
 
   /api/sleep-timer:
     get:

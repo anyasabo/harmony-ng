@@ -108,5 +108,14 @@ class CheckResponses(unittest.TestCase):
                         self.assertIsNotNone(spec.response(op, int(code)), f"{method} {template} {code}")
 
 
+    def test_each_hub_operation_lists_server_busy(self):
+        # ServerBusy says that any request can get 503 (every worker busy). The tests do not
+        # cause it, so the response check cannot find an operation that does not list it.
+        spec = self.mod.Spec(yaml.safe_load((REPO_DIR / "docs" / "openapi.yaml").read_text()))
+        missing = [f"{method.upper()} {template}" for _, template, item in spec.paths
+                   for method, op in item.items()
+                   if method in self.mod.METHODS and "503" not in op.get("responses", {})]
+        self.assertEqual(missing, [])
+
 if __name__ == "__main__":
     unittest.main()
