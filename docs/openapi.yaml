@@ -29,10 +29,14 @@ info:
     every route that is not in this list (all other routes are admin only):
     `GET` `/api/status`, `/api/auth/me`, `/api/activities`, `/api/activity`,
     `/api/current_activity`, `/api/devices`, `/api/inventory`, `/api/icons`,
-    `/api/icons/archive`, `/assets/icons.tar.gz`, `/api/custom-icons`, `/api/ui-remote-layout`;
+    `/api/icons/archive`, `/assets/icons.tar.gz`, `/api/custom-icons`, `/api/ui-remote-layout`,
+    `/api/auth/tokens` (own tokens only), `/api/sleep-timer`, `/api/ha-bridge`, `/api/device-state`,
+    `/api/rf/layer`, and the paths under `/api/icons/` and `/assets/`;
     `POST` `/api/auth/logout`, `/api/activity`, `/api/activity-start`, `/api/poweroff`,
     `/api/activity-stop`, `/api/activity-cancel`, `/api/ir-send`, `/ir/send`, `/api/ir-raw`,
-    `/api/button-press`, `/api/mqtt-publish`, `/api/bt-mouse`, `/api/v1/bt/mouse`.
+    `/api/button-press`, `/api/mqtt-publish`, `/api/bt-key`, `/api/bt-text`, `/api/bt-mouse`,
+    `/api/v1/bt/mouse`, `/api/sleep-timer`, `/api/rf/layer`, `/api/auth/tokens` (own tokens only);
+    `DELETE` `/api/sleep-timer`, `/api/auth/tokens` (own tokens only).
     The other names of `/api/activity-cancel` (`/api/activity-reset`, `/api/interlock-reset`)
     are not in the list and need the admin role.
 
@@ -1561,6 +1565,8 @@ paths:
             application/json:
               example:
                 ok: true
+        '400':
+          description: The command belongs to a Home Assistant device, whose commands come from its catalog (docs/API.md 12.3; ok false, with error)
         '409':
           description: command matches multiple commands on a Combined device without commandId or transport (ok false, with error)
         '500':
@@ -1890,6 +1896,8 @@ paths:
           content:
             application/json:
               example: {ok: true, removed: 9, kept: 3}
+        '403':
+          description: A user-role credential (admin only)
         '409':
           description: A catalog is being applied
           content:
@@ -1923,6 +1931,8 @@ paths:
                 devices:
                   - {device: "5", source: bt_link, available: true, power: "off", input: null, since: 1764768800, age: 1210}
                   - {device: "9", source: ha, available: false, power: unknown, input: null, volume: null, muted: null, playing: null, app: null, level: null, since: 1764768000, age: null}
+        '401':
+          description: Authentication is on and the request has no valid credentials
         '503':
           $ref: '#/components/responses/ServerBusy'
     post:
@@ -4809,6 +4819,8 @@ paths:
                       branch: {type: [string, "null"]}
                       commit: {type: string}
                       version: {type: string}
+        '403':
+          description: A user-role credential (admin only)
         '503':
           $ref: '#/components/responses/ServerBusy'
 
