@@ -1,27 +1,44 @@
 --- a/drivers/net/wireless/ath/ath9k/hw.c
 +++ b/drivers/net/wireless/ath/ath9k/hw.c
-@@ -1312,6 +1312,34 @@
+@@ -1312,6 +1312,51 @@
  	*coef_exponent = coef_exp - 16;
  }
  
 +/*
-+ * Harmony Hub (AR9330): the 40 MHz crystal of the WMAC is also the reference clock of the
-+ * CPU and DDR PLLs of the SoC. The vendor HAL of the stock Harmony firmware 4.15.600
-+ * (ar9300SetResetReg in ath_hal.ko) sets both crystal tuning capacitors of AR_CH0_XTAL to
-+ * 0x20 before the AR_RTC_RC chip reset when the EEPROM tuning value (params_for_tuning_caps[0], the
-+ * raw byte: ar9300TuningCapsParamsGet is "lbu v0,9520(a0)", no mask and no featureEnable
-+ * check) is below 6. ath9k did not, so on a Hub with the value 0 each full reset moved the
-+ * capacitors from 0 to 0x4b (the iniRadio row 0x16290 = 0x4b96210f) and back to 0
-+ * (ar9003_hw_apply_tuning_caps, as featureEnable bit 6 is set: 0x7d), and the CPU then loaded wrong words from RAM or ran a
-+ * wrong instruction (Harmony-NG issue #426: panics, silent resets, hangs). With this step,
-+ * a Hub that restarted 20 to 24 times per hour under receive load had no restart in 30
-+ * minutes; the same module with the step turned off crashed after 1.5 minutes.
++ * Harmony Hub (AR9330): the SoC has one crystal input, and the 40 MHz crystal is the reference of
++ * both the WMAC radio and the CPU PLL, from which the DDR and AHB clocks come [1]. The vendor HAL
++ * of the stock Harmony firmware 4.15.600 (ar9300SetResetReg in ath_hal.ko) sets both crystal tuning
++ * capacitors of AR_CH0_XTAL to 0x20 before the AR_RTC_RC chip reset when the EEPROM tuning value is
++ * below 6: the raw byte (ar9300TuningCapsParamsGet is "lbu v0,9520(a0)"), no mask and no
++ * featureEnable check [2]. ath9k did not, so on a Hub with the value 0 and featureEnable bit 6 set
++ * [4], each chip reset ran with both capacitors at 0. That Hub had panics, silent resets and hangs
++ * (Harmony-NG issue #426 [3]): wrong words loaded from RAM, and once a wrong program counter. With
++ * this step it had no restart in 30 minutes under receive load; the same module with the step
++ * turned off crashed after 1.5 minutes [4].
 + *
-+ * Before the EEPROM is read (the reset at attach) the value is 0, so the step runs there
-+ * too, as in the vendor HAL; if featureEnable bit 6 is set, ar9003_hw_apply_tuning_caps
-+ * writes the EEPROM value after the reset. Called just before the AR_RTC_RC write, after
-+ * ath9k_hw_ar9330_reset_war: its external reset (a SoC reset of the WMAC, on a cold reset
-+ * or with frames pending) can reset AR_CH0_XTAL. That is the point the test used.
++ * The step changes only the value at the chip reset. After the reset, the iniRadio row
++ * 0x16290 = 0x4b96210f [5] and ar9003_hw_apply_tuning_caps [6] still write their values, as
++ * before. Why the value at the reset matters is not known.
++ *
++ * Before the EEPROM is read (the reset at attach) the value is 0, so the step runs there too, as
++ * in the vendor HAL. The vendor HAL does the step before its SoC reset of the WMAC [2]. Here it
++ * comes just before the AR_RTC_RC write, after ath9k_hw_ar9330_reset_war and its external reset
++ * (a SoC reset of the WMAC, on a cold reset or with frames pending): the point that was tested.
++ * The chip is awake here (AR_RTC_FORCE_WAKE is written above).
++ *
++ * [1] AR9331 Data Sheet, Atheros, December 2010 (SHA-256 34cc24ff...a3d081c2f8): page 18, the
++ *     only crystal pins XTALI and XTALO, and page 54, section 5.3, the radio synthesizer uses the
++ *     40 MHz crystal. ar933x_clocks_init takes the CPU PLL reference from the same bootstrap:
++ *     https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/arch/mips/ath79/clock.c?h=v6.18.65#n157
++ * [2] No public source. Disassembly of /lib/modules/2.6.31-g89d565c/ath_hal.ko (with symbols) of
++ *     the stock firmware 4.15.600: the two copies of the step are at .text 0x19654 and 0x1980c.
++ *     Each is before the SoC reset of the WMAC (reset block 0x18060000) and the AR_RTC_RC write.
++ * [3] https://github.com/iranl/harmony-ng/issues/426
++ * [4] The pull request that added this patch (find it with git log of this patch file) has the
++ *     test data and the EEPROM of the test Hub: mfg partition offset 0x1000,
++ *     params_for_tuning_caps 0, 0, featureEnable 0x7d.
++ * [5] https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/drivers/net/wireless/ath/ath9k/ar9330_1p1_initvals.h?h=v6.18.65#n392
++ * [6] https://git.kernel.org/pub/scm/linux/kernel/git/stable/linux.git/tree/drivers/net/wireless/ath/ath9k/ar9003_eeprom.c?h=v6.18.65#n4048
 + */
 +static void ath9k_hw_ar9330_xtal_war(struct ath_hw *ah)
 +{
@@ -35,7 +52,7 @@
  /* AR9330 WAR:
   * call external reset function to reset WMAC if:
   * - doing a cold reset
-@@ -1415,6 +1443,9 @@
+@@ -1415,6 +1460,9 @@
  		REG_CLR_BIT(ah, AR_CFG, AR_CFG_HALT_REQ);
  	}
  
