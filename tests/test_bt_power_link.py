@@ -19,8 +19,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-MIRROR = "/tmp/current_activity"
-TARGET = "/tmp/activity_target"
+MIRROR = "current_activity"  # in the daemon's /tmp (hub.tmp_path)
+TARGET = "activity_target"
 STREAMER = "0A:0B:0C:0D:0E:01"  # test addresses, not a real device
 SPEAKER = "0A:0B:0C:0D:0E:02"
 
@@ -66,10 +66,6 @@ def read_file(path):
         return None
 
 
-def read_mirror():
-    return read_file(MIRROR)
-
-
 def state_of(hub):
     st, body = hub.http_get("/api/activity")
     return body if isinstance(body, dict) else {}
@@ -103,18 +99,18 @@ def main():
             s = state_of(hub)
             check(str(s.get("activity")) == "-1" and s.get("state") == 1,
                   "the Hub's current activity is still -1 while it starts", str(s))
-            check(read_file(TARGET) == "12", "while it starts, /tmp/activity_target holds the activity being started",
-                  str(read_file(TARGET)))
-            check(read_file(MIRROR) == "-1", "while it starts, /tmp/current_activity is still -1",
-                  str(read_file(MIRROR)))
+            check(read_file(hub.tmp_path(TARGET)) == "12", "while it starts, /tmp/activity_target holds the activity being started",
+                  str(read_file(hub.tmp_path(TARGET))))
+            check(read_file(hub.tmp_path(MIRROR)) == "-1", "while it starts, /tmp/current_activity is still -1",
+                  str(read_file(hub.tmp_path(MIRROR))))
             check(wait_state(hub, "12"), "activity 12 running")
-            check(read_file(MIRROR) == "12", "running: /tmp/current_activity 12", str(read_file(MIRROR)))
+            check(read_file(hub.tmp_path(MIRROR)) == "12", "running: /tmp/current_activity 12", str(read_file(hub.tmp_path(MIRROR))))
 
             st, _ = hub.http_post("/api/poweroff", {})
             check(st == 200, "power off")
-            check(read_file(TARGET) == "-1", "power off: /tmp/activity_target -1 at once", str(read_file(TARGET)))
+            check(read_file(hub.tmp_path(TARGET)) == "-1", "power off: /tmp/activity_target -1 at once", str(read_file(hub.tmp_path(TARGET))))
             check(wait_state(hub, "-1"), "powered off")
-            check(read_file(MIRROR) == "-1", "powered off: /tmp/current_activity -1", str(read_file(MIRROR)))
+            check(read_file(hub.tmp_path(MIRROR)) == "-1", "powered off: /tmp/current_activity -1", str(read_file(hub.tmp_path(MIRROR))))
             time.sleep(0.3)
 
         log = open(log_path, errors="replace").read().splitlines()

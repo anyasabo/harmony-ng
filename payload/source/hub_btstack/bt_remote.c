@@ -3,6 +3,7 @@
 #include "bt_hid.h"
 #include "bt_listen.h"
 #include "../net_device.h"
+#include "../harmony_tmp.h"
 #include <sys/stat.h>
 
 #ifndef DEVICES_FILE
@@ -178,8 +179,9 @@ cJSON *get_cached_map(void) {
 }
 
 void read_current_activity(char *out, size_t outlen) {
-    FILE *f = fopen("/tmp/activity_target", "r");
-    if (!f) f = fopen("/tmp/current_activity", "r");
+    char path[HARMONY_TMP_PATH_MAX];
+    FILE *f = fopen(harmony_tmp_path(path, sizeof(path), HARMONY_TMP_ACTIVITY_TARGET), "r");
+    if (!f) f = fopen(harmony_tmp_path(path, sizeof(path), HARMONY_TMP_CURRENT_ACTIVITY), "r");
     if (!f) f = fopen(CURRENT_ACT_FILE, "r");
     if (f) {
         if (fgets(out, outlen, f)) {

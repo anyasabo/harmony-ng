@@ -8,6 +8,7 @@
 #include "resource_cache.h"
 #include "bt_common.h"
 #include "hub_log.h"
+#include "harmony_tmp.h"
 
 #define ORCH_LOG(fmt, ...) do { \
     if (g_log_level >= LOG_LVL_DEFAULT || g_dry_run) { \
@@ -97,8 +98,9 @@ static char s_last_persisted_act[64] = "";
 
 static void save_current_activity(const char *act_id) {
     if (!act_id || !act_id[0]) return;
-    /* Mirror to /tmp in RAM for atomic zero-contention reads */
-    FILE *ft = fopen("/tmp/current_activity", "w");
+    /* Mirror to RAM (harmony_tmp.h) for atomic zero-contention reads */
+    char mirror[HARMONY_TMP_PATH_MAX];
+    FILE *ft = fopen(harmony_tmp_path(mirror, sizeof(mirror), HARMONY_TMP_CURRENT_ACTIVITY), "w");
     if (ft) {
         fprintf(ft, "%s\n", act_id);
         fclose(ft);
@@ -120,18 +122,21 @@ static void write_activity_mirror(const char *act_id) {
     if (!act_id || !act_id[0]) return;
     char line[40];
     snprintf(line, sizeof(line), "%s\n", act_id);
-    (void)atomic_file_write_str("/tmp/current_activity", line);
+    char path[HARMONY_TMP_PATH_MAX];
+    (void)atomic_file_write_str(harmony_tmp_path(path, sizeof(path), HARMONY_TMP_CURRENT_ACTIVITY), line);
 }
 
 static void write_activity_target(const char *act_id) {
     if (!act_id || !act_id[0]) return;
     char line[40];
     snprintf(line, sizeof(line), "%s\n", act_id);
-    (void)atomic_file_write_str("/tmp/activity_target", line);
+    char path[HARMONY_TMP_PATH_MAX];
+    (void)atomic_file_write_str(harmony_tmp_path(path, sizeof(path), HARMONY_TMP_ACTIVITY_TARGET), line);
 }
 
 static void clear_activity_target(void) {
-    unlink("/tmp/activity_target");
+    char path[HARMONY_TMP_PATH_MAX];
+    unlink(harmony_tmp_path(path, sizeof(path), HARMONY_TMP_ACTIVITY_TARGET));
 }
 
 /* One more switch has begun: its number goes to /tmp/activity_switches, after the state file
@@ -143,8 +148,10 @@ static void clear_activity_target(void) {
 static void note_activity_switch(void) {
     static unsigned long s_switches;
     static int s_loaded;
+    char path[HARMONY_TMP_PATH_MAX];
+    harmony_tmp_path(path, sizeof(path), HARMONY_TMP_ACTIVITY_SWITCHES);
     if (!s_loaded) {
-        FILE *f = fopen("/tmp/activity_switches", "r");
+        FILE *f = fopen(path, "r");
         if (f) {
             if (fscanf(f, "%lu", &s_switches) != 1) s_switches = 0;
             fclose(f);
@@ -153,7 +160,7 @@ static void note_activity_switch(void) {
     }
     char line[24];
     snprintf(line, sizeof(line), "%lu\n", ++s_switches);
-    (void)atomic_file_write_str("/tmp/activity_switches", line);
+    (void)atomic_file_write_str(path, line);
 }
 
 static void load_current_activity(void) {
@@ -195,7 +202,8 @@ static void set_state_ex(orch_state_t st, int emit) {
     g_state = st;
     char line[16];
     snprintf(line, sizeof(line), "%s\n", orch_state_name(st));
-    (void)atomic_file_write_str("/tmp/activity_state", line);
+    char path[HARMONY_TMP_PATH_MAX];
+    (void)atomic_file_write_str(harmony_tmp_path(path, sizeof(path), HARMONY_TMP_ACTIVITY_STATE), line);
     if (!emit) return;
     int sending = orch_is_sending(); /* a held key too, as GET /api/activity */
     if ((int)st == g_last_emitted_state && strcmp(g_current_act, g_last_emitted_act) == 0 &&

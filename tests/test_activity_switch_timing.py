@@ -17,8 +17,8 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-MIRROR = "/tmp/current_activity"
-TARGET = "/tmp/activity_target"
+MIRROR = "current_activity"  # in the daemon's /tmp (hub.tmp_path)
+TARGET = "activity_target"
 
 
 def config_dir():
@@ -144,12 +144,12 @@ def main():
 
             # Activity target written immediately
             time.sleep(0.05)
-            check(read_file(TARGET) == "12", "target file holds 12 during switch", str(read_file(TARGET)))
+            check(read_file(hub.tmp_path(TARGET)) == "12", "target file holds 12 during switch", str(read_file(hub.tmp_path(TARGET))))
 
             # Wait until activity 12 running
             check(wait_state(hub, "12"), "activity 12 reaches running")
-            check(read_file(MIRROR) == "12", "current_activity updated to 12", str(read_file(MIRROR)))
-            check(read_file(TARGET) is None, "target file cleared after transition", str(read_file(TARGET)))
+            check(read_file(hub.tmp_path(MIRROR)) == "12", "current_activity updated to 12", str(read_file(hub.tmp_path(MIRROR))))
+            check(read_file(hub.tmp_path(TARGET)) is None, "target file cleared after transition", str(read_file(hub.tmp_path(TARGET))))
 
             # Let delay step finish
             time.sleep(0.7)
@@ -159,12 +159,12 @@ def main():
             check(st == 200, "power off requested")
 
             time.sleep(0.05)
-            check(read_file(MIRROR) == "12", "while power off starts, current_activity is still 12", str(read_file(MIRROR)))
-            check(read_file(TARGET) == "-1", "target file holds -1 during power off", str(read_file(TARGET)))
+            check(read_file(hub.tmp_path(MIRROR)) == "12", "while power off starts, current_activity is still 12", str(read_file(hub.tmp_path(MIRROR))))
+            check(read_file(hub.tmp_path(TARGET)) == "-1", "target file holds -1 during power off", str(read_file(hub.tmp_path(TARGET))))
 
             check(wait_state(hub, "-1"), "activity reaches idle / powered off")
-            check(read_file(MIRROR) == "-1", "current_activity updated to -1", str(read_file(MIRROR)))
-            check(read_file(TARGET) is None, "target file cleared after power off", str(read_file(TARGET)))
+            check(read_file(hub.tmp_path(MIRROR)) == "-1", "current_activity updated to -1", str(read_file(hub.tmp_path(MIRROR))))
+            check(read_file(hub.tmp_path(TARGET)) is None, "target file cleared after power off", str(read_file(hub.tmp_path(TARGET))))
 
             time.sleep(0.5)
 

@@ -10,6 +10,7 @@
 #include "state_watch.h"
 #include "cJSON.h"
 #include "json_number.h"
+#include "harmony_tmp.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -687,7 +688,8 @@ int load_activity_inventory(struct activity_inventory *inv) {
     strncpy(inv->current_id, "-1", sizeof(inv->current_id) - 1);
     strncpy(inv->current_name, "PowerOff", sizeof(inv->current_name) - 1);
 
-    FILE *cf = fopen("/tmp/current_activity", "r");
+    char mirror[HARMONY_TMP_PATH_MAX];
+    FILE *cf = fopen(harmony_tmp_path(mirror, sizeof(mirror), HARMONY_TMP_CURRENT_ACTIVITY), "r");
     if (!cf) cf = fopen("/data/harmony/current_activity", "r");
     if (cf) {
         if (fscanf(cf, "%31s", inv->current_id) != 1) strncpy(inv->current_id, "-1", sizeof(inv->current_id) - 1);

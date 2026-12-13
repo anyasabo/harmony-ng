@@ -4,6 +4,7 @@
 #include "rf_button_list.h"
 #include "hub_key_channel.h"
 #include "hub_log.h"
+#include "harmony_tmp.h"
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -267,7 +268,8 @@ cJSON *rf_get_activities_cache(void) {
 }
 
 void get_current_activity(char *out, size_t outlen) {
-    FILE *f = fopen("/tmp/current_activity", "r");
+    char mirror[HARMONY_TMP_PATH_MAX];
+    FILE *f = fopen(harmony_tmp_path(mirror, sizeof(mirror), HARMONY_TMP_CURRENT_ACTIVITY), "r");
     if (!f) f = fopen(CURRENT_ACT_FILE, "r");
     if (f) {
         if (fgets(out, outlen, f)) {
@@ -285,7 +287,8 @@ void get_current_activity(char *out, size_t outlen) {
 int get_activity_target(char *out, size_t outlen) {
     if (!out || outlen == 0) return 0;
     out[0] = '\0';
-    FILE *f = fopen("/tmp/activity_target", "r"); /* orchestrator.c: written for a switch */
+    char path[HARMONY_TMP_PATH_MAX];
+    FILE *f = fopen(harmony_tmp_path(path, sizeof(path), HARMONY_TMP_ACTIVITY_TARGET), "r"); /* orchestrator.c: written for a switch */
     if (!f) return 0;
     if (!fgets(out, outlen, f)) out[0] = '\0';
     fclose(f);
@@ -295,7 +298,8 @@ int get_activity_target(char *out, size_t outlen) {
 
 unsigned long get_activity_switches(void) {
     unsigned long n = 0;
-    FILE *f = fopen("/tmp/activity_switches", "r"); /* orchestrator.c: one more at every switch */
+    char path[HARMONY_TMP_PATH_MAX];
+    FILE *f = fopen(harmony_tmp_path(path, sizeof(path), HARMONY_TMP_ACTIVITY_SWITCHES), "r"); /* orchestrator.c: one more at every switch */
     if (!f) return 0;
     if (fscanf(f, "%lu", &n) != 1) n = 0;
     fclose(f);
@@ -303,7 +307,8 @@ unsigned long get_activity_switches(void) {
 }
 
 int is_activity_transitioning(void) {
-    FILE *fs = fopen("/tmp/activity_state", "r");
+    char path[HARMONY_TMP_PATH_MAX];
+    FILE *fs = fopen(harmony_tmp_path(path, sizeof(path), HARMONY_TMP_ACTIVITY_STATE), "r");
     if (fs) {
         char st[32] = "";
         int r = (fscanf(fs, "%31s", st) == 1);
