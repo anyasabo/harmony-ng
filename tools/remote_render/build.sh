@@ -13,7 +13,7 @@ FIRMWARE=(
     "$SRC/remote/remote_ui.c" "$SRC/remote/remote_ui_activities.c" "$SRC/remote/remote_ui_devices.c" "$SRC/remote/remote_ui_numpad.c" "$SRC/remote/remote_ui_favorites.c" "$SRC/remote/remote_ui_gestures.c"
     "$SRC/remote/remote_ui_settings.c" "$SRC/remote/remote_ui_settings_actions.c"
     "$SRC/remote/remote_ui_pairing.c" "$SRC/remote/remote_ui_menu.c" "$SRC/remote/remote_ui_help.c" "$SRC/remote/remote_ui_sleep.c" "$SRC/remote/remote_ui_activity.c" "$SRC/remote/remote_link.c" "$SRC/remote/remote_rf_ota.c" "$SRC/remote/remote_i18n.c" "$SRC/remote/remote_theme.c" "$SRC/remote/remote_ui_scroll.c" "$SRC/remote/remote_transition.c"
-    "$SRC/remote_stock_icons.c" "$SRC/sha256.c" "$SRC/cJSON.c"
+    "$SRC/remote_stock_icons.c" "$SRC/sha256.c" "$SRC/cJSON.c" "$SRC/run_argv.c" "$SRC/fs_util.c"
     "$HERE/host_platform.c" "$HERE/render_state.c"
 )
 FLAGS=(-O2 -Wall -Wno-unused-function -I"$SRC" -I"$SRC/remote" -I"$HERE")

@@ -42,9 +42,20 @@ typedef struct {
 int ota_package_files(const char *pkg_dir, const char *data_dir, const char *initd_dir, ota_file_t *files, int max);
 int ota_stage_files(const ota_file_t *files, int n, uint64_t free_margin);
 int ota_commit_files(const ota_file_t *files, int n);
+/* The longest run of one program of the install (tar, gzip, sync). The Hub waits at most 3 x 6 s
+ * for the ACK of OTA_END, which the remote sends after the install (OTA_END_ATTEMPTS and
+ * OTA_END_WAIT_MS in rf_ota.c). A run still going after 60 s, three times that wait, hangs: it is
+ * stopped, so that the RF thread is free again, and the next program of the list is tried. */
+#ifndef OTA_RUN_MAX_MS
+#define OTA_RUN_MAX_MS 60000u
+#endif
 /* Unpacks the received image. A tar.gz package is unpacked into pkg_dir (made empty first) and
  * bin_path gets its remote_ui: returns 1. Any other image is written to bin_new, decompressed
- * when it is gzip, and bin_path gets bin_new: returns 0. The caller checks the ELF header. */
+ * when it is gzip, and bin_path gets bin_new: returns 0 (bin_new is missing when the copy did
+ * not fit). The caller checks the ELF header. If pkg_dir cannot be emptied and made again,
+ * returns -1 with an empty bin_path: the caller finds no binary and installs nothing. tar and
+ * gzip run without a shell; each run is stopped after OTA_RUN_MAX_MS, and the log tells which
+ * program failed and why. */
 int ota_unpack_image(const char *image, const char *pkg_dir, const char *bin_new, char *bin_path, size_t bin_path_sz);
 /* The themes of a package (folders in pkg_themes) replace the folders of the same name in
  * themes_dir; other themes stay. Files at the top of themes_dir are removed. */

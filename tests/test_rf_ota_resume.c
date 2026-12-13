@@ -13,6 +13,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
+#include <time.h>
 
 #include "remote/remote_state.h"
 #include "remote/remote_rf_ota.h"
@@ -91,6 +92,27 @@ int __wrap_link(const char *oldpath, const char *newpath) {
         return -1;
     }
     return __real_link(oldpath, newpath);
+}
+
+/* unlinkat() fails while s_fail_unlinkat is set (-Wl,--wrap=unlinkat): fs_rmtree() cannot empty
+ * a folder */
+static int s_fail_unlinkat;
+int __real_unlinkat(int dirfd, const char *path, int flags);
+int __wrap_unlinkat(int dirfd, const char *path, int flags) {
+    if (s_fail_unlinkat) {
+        errno = EACCES;
+        return -1;
+    }
+    return __real_unlinkat(dirfd, path, flags);
+}
+
+/* execv() of /bin/busybox runs s_bin_busybox instead, when set (-Wl,--wrap=execv): the test cannot
+ * write /bin. Called in the child after fork(): no allocation. */
+static const char *s_bin_busybox;
+int __real_execv(const char *path, char *const argv[]);
+int __wrap_execv(const char *path, char *const argv[]) {
+    if (s_bin_busybox && strcmp(path, "/bin/busybox") == 0) path = s_bin_busybox;
+    return __real_execv(path, argv);
 }
 
 static void put_file(const char *path, const void *data, size_t len, mode_t mode) {
@@ -266,6 +288,26 @@ static void test_unpack_image(void) {
     assert(file_is(bin_new, k_fake_elf, sizeof(k_fake_elf)));
     assert(stat(bin_new, &st) == 0 && (st.st_mode & 0111) == 0111);
 
+    /* that copy cut part-way (no space left): no bin_new. A cut copy kept the ELF header, and the
+     * install took it for a whole binary. */
+    {
+        static uint8_t big_elf[4096];
+        memset(big_elf, 0x5A, sizeof(big_elf));
+        memcpy(big_elf, k_fake_elf, sizeof(k_fake_elf));
+        put_file(img, big_elf, sizeof(big_elf), 0644);
+        unlink(bin_new);
+        struct rlimit old_lim, lim;
+        getrlimit(RLIMIT_FSIZE, &old_lim);
+        lim = old_lim;
+        lim.rlim_cur = 1024;
+        signal(SIGXFSZ, SIG_IGN);
+        setrlimit(RLIMIT_FSIZE, &lim);
+        int rc = ota_unpack_image(img, pkg, bin_new, bin_path, sizeof(bin_path));
+        setrlimit(RLIMIT_FSIZE, &old_lim);
+        assert(rc == 0);
+        assert(gone(bin_new));
+    }
+
     sh("rm -rf '%s'", root);
     printf("[+] Step 11 passed: package, gzip binary and plain binary unpacked as before\n");
 }
@@ -324,7 +366,8 @@ static void test_install_themes(void) {
 
 /* Step 13: an image that fails its checks leaves no files of the update behind */
 static void test_failed_image_cleanup(void) {
-    static const char *const k_left[] = { "/tmp/remote_ui.ota.gz", "/tmp/remote_ui.ota.meta", "/tmp/remote_ota_pkg", NULL };
+    static const char *const k_left[] = { "/tmp/remote_ui.ota.gz", "/tmp/remote_ui.ota.meta", "/tmp/remote_ota_pkg",
+                                          "/data/remote_ui.new" /* in the mock folder */, NULL };
     uint8_t img[300];
     for (size_t i = 0; i < sizeof(img); i++) img[i] = (uint8_t)(i * 7 + 3);
 
@@ -334,11 +377,145 @@ static void test_failed_image_cleanup(void) {
     assert(!g_is_ota_updating);
     for (int i = 0; k_left[i]; i++) assert(gone(k_left[i]));
 
-    /* right digest but no binary in it: status 0x05, the same files removed */
+    /* right digest but no binary in it: status 0x05, the same files removed (also the copy of the
+     * image in /data/remote_ui.new) */
     assert(send_image(img, sizeof(img), true) == 0x05);
     assert(!g_is_ota_updating);
     for (int i = 0; k_left[i]; i++) assert(gone(k_left[i]));
     printf("[+] Step 13 passed: an image that fails its checks is removed with its checkpoint and package folder\n");
+}
+
+/* Step 14: a tar that hangs is stopped after OTA_RUN_MAX_MS, and the BusyBox in /data unpacks the
+ * package (the order of the shell command before) */
+static void test_unpack_fallback(void) {
+    char root[] = "/tmp/remote_ota_fallback_XXXXXX";
+    assert(mkdtemp(root) != NULL);
+    char src[160], pkg[160], img[160], bin_new[160], bin_dir[160], path[256], bin_path[128], real_tar[256] = "";
+    snprintf(src, sizeof(src), "%s/src", root);
+    snprintf(pkg, sizeof(pkg), "%s/pkg", root);
+    snprintf(img, sizeof(img), "%s/image.gz", root);
+    snprintf(bin_new, sizeof(bin_new), "%s/remote_ui.new", root);
+    snprintf(bin_dir, sizeof(bin_dir), "%s/bin", root);
+    sh("mkdir -p '%s' '%s'", src, bin_dir);
+    snprintf(path, sizeof(path), "%s/remote_ui", src); put_file(path, k_fake_elf, sizeof(k_fake_elf), 0755);
+    sh("tar -czf '%s' -C '%s' .", img, src);
+
+    /* the host's tar, for the stand-in of /data/busybox */
+    const char *old_path = getenv("PATH");
+    assert(old_path);
+    char *saved_path = strdup(old_path);
+    for (char *dir = strtok(saved_path, ":"); dir && !real_tar[0]; dir = strtok(NULL, ":")) {
+        snprintf(path, sizeof(path), "%s/tar", dir);
+        if (access(path, X_OK) == 0) snprintf(real_tar, sizeof(real_tar), "%s", path);
+    }
+    free(saved_path);
+    assert(real_tar[0]);
+    saved_path = strdup(old_path);
+
+    /* PATH has only a tar that hangs; /data/busybox (the mock folder) runs the real tar. Both
+     * scripts put the PATH of the test back for sleep and for the gzip of tar. */
+    char script[4096];
+    snprintf(path, sizeof(path), "%s/tar", bin_dir);
+    snprintf(script, sizeof(script), "#!/bin/sh\nPATH='%s'\nexec sleep 30\n", saved_path);
+    put_file(path, script, strlen(script), 0755);
+    char stand_in[4096];
+    snprintf(stand_in, sizeof(stand_in), "#!/bin/sh\nPATH='%s'\n[ \"$1\" = tar ] || exit 99\nshift\nexec '%s' \"$@\"\n",
+             saved_path, real_tar);
+    put_file("/data/busybox", stand_in, strlen(stand_in), 0755);
+    setenv("PATH", bin_dir, 1);
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+    int rc = ota_unpack_image(img, pkg, bin_new, bin_path, sizeof(bin_path));
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    setenv("PATH", saved_path, 1);
+    free(saved_path);
+    long ms = (t1.tv_sec - t0.tv_sec) * 1000L + (t1.tv_nsec - t0.tv_nsec) / 1000000L;
+    printf("[*] the hanging tar was stopped, unpacked after %ld ms\n", ms);
+    assert(rc == 1);
+    snprintf(path, sizeof(path), "%s/remote_ui", pkg);
+    assert(strcmp(bin_path, path) == 0 && file_is(path, k_fake_elf, sizeof(k_fake_elf)));
+    assert(ms >= OTA_RUN_MAX_MS && ms < OTA_RUN_MAX_MS + 10000);
+
+    unlink("/data/busybox");
+    sh("rm -rf '%s'", root);
+    printf("[+] Step 14 passed: a hanging tar is stopped and the next one of the list unpacks the package\n");
+}
+
+/* The host's tar, for the stand-ins of BusyBox */
+static void find_tar(char *out, size_t size) {
+    char path[256];
+    char *dirs = strdup(getenv("PATH"));
+    out[0] = '\0';
+    for (char *dir = strtok(dirs, ":"); dir && !out[0]; dir = strtok(NULL, ":")) {
+        snprintf(path, sizeof(path), "%s/tar", dir);
+        if (access(path, X_OK) == 0) snprintf(out, size, "%s", path);
+    }
+    free(dirs);
+    assert(out[0]);
+}
+
+/* Step 15: no tar in PATH and no /data/busybox: the BusyBox of the root file system unpacks */
+static void test_unpack_bin_busybox(void) {
+    char root[] = "/tmp/remote_ota_binbb_XXXXXX";
+    assert(mkdtemp(root) != NULL);
+    char src[160], pkg[160], img[160], bin_new[160], bin_dir[160], stand_in_path[160], path[256], bin_path[128];
+    char real_tar[256];
+    snprintf(src, sizeof(src), "%s/src", root);
+    snprintf(pkg, sizeof(pkg), "%s/pkg", root);
+    snprintf(img, sizeof(img), "%s/image.gz", root);
+    snprintf(bin_new, sizeof(bin_new), "%s/remote_ui.new", root);
+    snprintf(bin_dir, sizeof(bin_dir), "%s/bin", root);
+    snprintf(stand_in_path, sizeof(stand_in_path), "%s/busybox", root);
+    sh("mkdir -p '%s' '%s'", src, bin_dir);
+    snprintf(path, sizeof(path), "%s/remote_ui", src); put_file(path, k_fake_elf, sizeof(k_fake_elf), 0755);
+    sh("tar -czf '%s' -C '%s' .", img, src);
+    find_tar(real_tar, sizeof(real_tar));
+
+    char *saved_path = strdup(getenv("PATH"));
+    char stand_in[4096];
+    snprintf(stand_in, sizeof(stand_in), "#!/bin/sh\nPATH='%s'\n[ \"$1\" = tar ] || exit 99\nshift\nexec '%s' \"$@\"\n",
+             saved_path, real_tar);
+    put_file(stand_in_path, stand_in, strlen(stand_in), 0755);
+    unlink("/data/busybox");
+    setenv("PATH", bin_dir, 1); /* an empty folder: no tar */
+    s_bin_busybox = stand_in_path;
+    int rc = ota_unpack_image(img, pkg, bin_new, bin_path, sizeof(bin_path));
+    s_bin_busybox = NULL;
+    setenv("PATH", saved_path, 1);
+    free(saved_path);
+    assert(rc == 1);
+    snprintf(path, sizeof(path), "%s/remote_ui", pkg);
+    assert(strcmp(bin_path, path) == 0 && file_is(path, k_fake_elf, sizeof(k_fake_elf)));
+
+    sh("rm -rf '%s'", root);
+    printf("[+] Step 15 passed: without tar in PATH or /data/busybox, /bin/busybox unpacks the package\n");
+}
+
+/* Step 16: a package folder that cannot be emptied stops the unpack. Its old files (an init.sh of
+ * an earlier package) must not be installed with the new binary. */
+static void test_unpack_dirty_pkg_dir(void) {
+    char root[] = "/tmp/remote_ota_dirty_XXXXXX";
+    assert(mkdtemp(root) != NULL);
+    char src[160], pkg[160], img[160], bin_new[160], path[256], bin_path[128];
+    snprintf(src, sizeof(src), "%s/src", root);
+    snprintf(pkg, sizeof(pkg), "%s/pkg", root);
+    snprintf(img, sizeof(img), "%s/image.gz", root);
+    snprintf(bin_new, sizeof(bin_new), "%s/remote_ui.new", root);
+    sh("mkdir -p '%s' '%s'", src, pkg);
+    snprintf(path, sizeof(path), "%s/remote_ui", src); put_file(path, k_fake_elf, sizeof(k_fake_elf), 0755);
+    sh("tar -czf '%s' -C '%s' .", img, src);
+    snprintf(path, sizeof(path), "%s/init.sh", pkg); put_text(path, "#!/bin/sh\n# of an earlier package\n");
+
+    s_fail_unlinkat = 1;
+    int rc = ota_unpack_image(img, pkg, bin_new, bin_path, sizeof(bin_path));
+    s_fail_unlinkat = 0;
+    assert(rc == -1);
+    assert(bin_path[0] == '\0');
+    assert(gone(bin_new));
+    snprintf(path, sizeof(path), "%s/remote_ui", pkg); assert(gone(path)); /* not unpacked */
+
+    sh("rm -rf '%s'", root);
+    printf("[+] Step 16 passed: a package folder that cannot be emptied stops the unpack\n");
 }
 
 int main(void) {
@@ -655,6 +832,9 @@ int main(void) {
     test_unpack_image();
     test_install_themes();
     test_failed_image_cleanup();
+    test_unpack_fallback();
+    test_unpack_bin_busybox();
+    test_unpack_dirty_pkg_dir();
 
     /* Clean up */
     unlink("/tmp/remote_ui.ota.gz");

@@ -4,6 +4,8 @@
 #include "remote_power.h"
 #include "remote_ui.h"
 #include "sha256.h"
+#include "run_argv.h"
+#include "fs_util.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -340,9 +342,7 @@ int ota_replace_file(const char *new_path, const char *path, const char *bak_pat
         if (link(path, bak_path) != 0) {
             /* A file system without hard links (or a union mount refusing them): copy as before */
             printf("[!] OTA install: hard link %s -> %s failed (%s), copying\n", path, bak_path, strerror(errno));
-            char cmd[400];
-            snprintf(cmd, sizeof(cmd), "cp -f '%s' '%s' 2>/dev/null", path, bak_path);
-            if (system(cmd) != 0) printf("[!] OTA install: no backup of %s\n", path);
+            if (ota_stage_file(path, bak_path, 0) != 0) printf("[!] OTA install: no backup of %s\n", path);
         }
     }
     /* Same file system: path is the old file or the complete new one, never a part of it */
@@ -443,17 +443,43 @@ int ota_commit_files(const ota_file_t *files, int n) {
     return 0;
 }
 
-int ota_unpack_image(const char *image, const char *pkg_dir, const char *bin_new, char *bin_path, size_t bin_path_sz) {
-    char cmd[1024];
-    snprintf(cmd, sizeof(cmd), "rm -rf '%s' && mkdir -p '%s'", pkg_dir, pkg_dir);
-    system(cmd);
-    snprintf(cmd, sizeof(cmd), "tar -xzf '%s' -C '%s' 2>/dev/null || "
-                               "/data/busybox tar -xzf '%s' -C '%s' 2>/dev/null || "
-                               "/bin/busybox tar -xzf '%s' -C '%s' 2>/dev/null",
-             image, pkg_dir, image, pkg_dir, image, pkg_dir);
-    int tar_rc = system(cmd);
+/* Why a program of the install failed, for the log */
+static const char *ota_run_error(int rc, char *buf, size_t size) {
+    if (rc == RUN_TOO_SLOW) snprintf(buf, size, "stopped after %u s", OTA_RUN_MAX_MS / 1000);
+    else if (rc == 127) snprintf(buf, size, "not found or not runnable (exit status 127)");
+    else if (rc < 0) snprintf(buf, size, "could not start, or ended by a signal");
+    else snprintf(buf, size, "exit status %d", rc);
+    return buf;
+}
 
-    bool is_pkg = false;
+int ota_unpack_image(const char *image, const char *pkg_dir, const char *bin_new, char *bin_path, size_t bin_path_sz) {
+    char why[64];
+    if (bin_path_sz) bin_path[0] = '\0';
+    /* A folder that is not empty can hold files of an earlier package, for example a *.sh that
+     * ota_package_files() then installs: no unpack into it */
+    if (fs_rmtree(pkg_dir) != 0) {
+        printf("[-] OTA install: cannot remove %s: %s\n", pkg_dir, strerror(errno));
+        return -1;
+    }
+    if (mkdir(pkg_dir, 0755) != 0) {
+        printf("[-] OTA install: cannot make %s: %s\n", pkg_dir, strerror(errno));
+        return -1;
+    }
+
+    /* The same order as the shell command before: tar from PATH, then the BusyBox of /data
+     * (deploy_remote.py puts one there), then the one of the root file system */
+    char *img = (char *)image, *pkg = (char *)pkg_dir;
+    char *tar_path[] = { "tar", "-xzf", img, "-C", pkg, NULL };
+    char *tar_data_busybox[] = { "/data/busybox", "tar", "-xzf", img, "-C", pkg, NULL };
+    char *tar_bin_busybox[] = { "/bin/busybox", "tar", "-xzf", img, "-C", pkg, NULL };
+    char *const *tars[] = { tar_path, tar_data_busybox, tar_bin_busybox };
+    int tar_rc = -1;
+    for (size_t i = 0; i < sizeof(tars) / sizeof(tars[0]) && tar_rc != 0; i++) {
+        tar_rc = run_argv_limited(tars[i], NULL, 0, OTA_RUN_MAX_MS);
+        if (tar_rc == 0) printf("[*] OTA install: unpacked by tar (%s)\n", tars[i][0]);
+        else printf("[*] OTA install: tar (%s): %s\n", tars[i][0], ota_run_error(tar_rc, why, sizeof(why)));
+    }
+
     if (tar_rc == 0) {
         static const char *const k_pkg_bins[] = { "remote_ui", "bin/remote_ui", NULL };
         char cand[OTA_PATH_MAX];
@@ -461,36 +487,111 @@ int ota_unpack_image(const char *image, const char *pkg_dir, const char *bin_new
             snprintf(cand, sizeof(cand), "%s/%s", pkg_dir, k_pkg_bins[bi]);
             if (access(cand, F_OK) == 0) {
                 snprintf(bin_path, bin_path_sz, "%s", cand);
-                is_pkg = true;
-                break;
+                return 1;
             }
         }
+        printf("[*] OTA install: no remote_ui in the package, the image is taken as a binary\n");
     }
 
-    if (!is_pkg) {
-        snprintf(cmd, sizeof(cmd), "gzip -d -c '%s' > '%s' 2>/dev/null || cat '%s' > '%s'", image, bin_new, image, bin_new);
-        system(cmd);
-        snprintf(bin_path, bin_path_sz, "%s", bin_new);
+    /* Not a package: a gzip binary, decompressed to bin_new, or else a binary as it is */
+    snprintf(bin_path, bin_path_sz, "%s", bin_new);
+    int gz_rc = -1;
+    int out = open(bin_new, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0755);
+    if (out < 0) {
+        printf("[-] OTA install: cannot create %s: %s\n", bin_new, strerror(errno));
+    } else {
+        char *gzip_argv[] = { "gzip", "-d", "-c", img, NULL };
+        gz_rc = run_argv_to_fd(gzip_argv, out, NULL, 0, OTA_RUN_MAX_MS);
+        if (close(out) != 0 && gz_rc == 0) {
+            printf("[-] OTA install: write of %s failed: %s\n", bin_new, strerror(errno));
+            gz_rc = -1;
+        }
     }
-    snprintf(cmd, sizeof(cmd), "chmod +x '%s'/* '%s' 2>/dev/null || true", pkg_dir, bin_new);
-    system(cmd);
-    return is_pkg ? 1 : 0;
+    if (gz_rc == 0) {
+        printf("[*] OTA install: decompressed by gzip\n");
+        chmod(bin_new, 0755);
+    } else {
+        printf("[*] OTA install: gzip -d: %s, the image is copied as it is\n", ota_run_error(gz_rc, why, sizeof(why)));
+        /* A copy that does not fit is removed: a cut binary keeps its ELF header and passed the
+         * check of the caller when cat wrote it */
+        if (ota_stage_file(image, bin_new, OTA_INSTALL_FREE_MARGIN) != 0) unlink(bin_new);
+    }
+    return 0;
 }
 
 void ota_install_themes(const char *pkg_themes, const char *themes_dir) {
-    /* Built-in themes replace their older versions; other themes stay.
-       No basename: the stock BusyBox has none, and an empty name made
-       older builds wipe /data/themes and leave the last theme's files
-       at its top level; those stray files are removed here. */
-    char cmd[1024];
-    snprintf(cmd, sizeof(cmd), "mkdir -p '%s' && rm -f '%s'/* 2>/dev/null; for t in '%s'/*; do [ -d \"$t\" ] && rm -rf \"%s/${t##*/}\" && cp -r \"$t\" '%s'/; done 2>/dev/null || true",
-             themes_dir, themes_dir, pkg_themes, themes_dir, themes_dir);
-    system(cmd);
+    /* Built-in themes replace their older versions; other themes stay. Older builds used
+     * basename, which the stock BusyBox does not have: the empty name made them wipe /data/themes
+     * and leave the last theme's files at its top level. Those stray files are removed here.
+     * Names that start with '.' are skipped, as the shell glob of earlier versions skipped them. */
+    if (mkdir(themes_dir, 0755) != 0 && errno != EEXIST) {
+        printf("[-] OTA install: cannot make %s: %s\n", themes_dir, strerror(errno));
+        return;
+    }
+    char path[OTA_PATH_MAX], dst[OTA_PATH_MAX];
+    struct stat st;
+    struct dirent *e;
+    DIR *d = opendir(themes_dir);
+    if (!d) {
+        printf("[-] OTA install: cannot read %s: %s\n", themes_dir, strerror(errno));
+    } else {
+        while ((e = readdir(d)) != NULL) {
+            if (e->d_name[0] == '.') continue;
+            if (snprintf(path, sizeof(path), "%s/%s", themes_dir, e->d_name) >= (int)sizeof(path)) continue;
+            if (lstat(path, &st) != 0 || S_ISDIR(st.st_mode)) continue;
+            if (unlink(path) != 0) printf("[!] OTA install: cannot remove %s: %s\n", path, strerror(errno));
+        }
+        closedir(d);
+    }
+
+    d = opendir(pkg_themes);
+    if (!d) return; /* a package without themes */
+    while ((e = readdir(d)) != NULL) {
+        if (e->d_name[0] == '.') continue;
+        if (snprintf(path, sizeof(path), "%s/%s", pkg_themes, e->d_name) >= (int)sizeof(path) ||
+            snprintf(dst, sizeof(dst), "%s/%s", themes_dir, e->d_name) >= (int)sizeof(dst)) {
+            printf("[-] OTA install: theme name too long: %s\n", e->d_name);
+            continue;
+        }
+        if (stat(path, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
+        if (fs_rmtree(dst) != 0) {
+            printf("[-] OTA install: cannot remove the old theme %s: %s\n", dst, strerror(errno));
+            continue;
+        }
+        if (fs_copytree(path, dst) != 0) printf("[-] OTA install: theme %s not fully copied: %s\n", dst, strerror(errno));
+    }
+    closedir(d);
+}
+
+/* Removes the files of an update: the unpacked package, the staged binary, the image and, with
+ * with_meta, the resume checkpoint of the image */
+static void ota_remove_work_files(bool with_meta) {
+    static const char *const k_paths[] = {
+        "/tmp/remote_ota_pkg", "/data/remote_ui.new", "/tmp/remote_ui.ota.gz", "/tmp/remote_ui.ota.meta" };
+    size_t n = with_meta ? 4 : 3;
+    for (size_t i = 0; i < n; i++) {
+        if (fs_rmtree(k_paths[i]) != 0) printf("[!] OTA: cannot remove %s: %s\n", k_paths[i], strerror(errno));
+    }
+}
+
+/* Writes the files of the install to flash before remote_ui starts again: /data/remote_sync, else
+ * /data/sync, else sync() itself (what the sync program does) */
+static void ota_sync_all(void) {
+    char *remote_sync[] = { "/data/remote_sync", NULL };
+    char *data_sync[] = { "/data/sync", NULL };
+    char why[64];
+    int rc = run_argv_limited(remote_sync, NULL, 0, OTA_RUN_MAX_MS);
+    if (rc == 0) return;
+    printf("[*] OTA install: /data/remote_sync: %s\n", ota_run_error(rc, why, sizeof(why)));
+    rc = run_argv_limited(data_sync, NULL, 0, OTA_RUN_MAX_MS);
+    if (rc == 0) return;
+    printf("[*] OTA install: /data/sync: %s, calling sync()\n", ota_run_error(rc, why, sizeof(why)));
+    sync();
 }
 
 static void ota_install_failed(uint8_t seq) {
     printf("[-] OTA install failed: the current binary is kept\n");
-    system("rm -rf /tmp/remote_ota_pkg /data/remote_ui.new /tmp/remote_ui.ota.gz 2>/dev/null || true");
+    ota_remove_work_files(false);
     rf_frame_t ack;
     rf_build_ack(&ack, g_remote_slot, seq, OTA_STATUS_INSTALL_FAILED);
     rf_send_frame(&ack);
@@ -720,7 +821,7 @@ bool handle_ota_frame(const rf_frame_t *f) {
                 if (f->payload[0] != 0x01 || memcmp(&f->payload[1], actual_digest, 20) != 0) {
                     printf("[-] OTA %s! Corrupted transfer or untrusted payload.\n",
                            f->payload[0] != 0x01 ? "END without a SHA-256 digest" : "SHA-256 digest mismatch");
-                    system("rm -rf /tmp/remote_ota_pkg /data/remote_ui.new /tmp/remote_ui.ota.gz /tmp/remote_ui.ota.meta 2>/dev/null || true");
+                    ota_remove_work_files(true);
                     rf_frame_t ack;
                     rf_build_ack(&ack, g_remote_slot, f->seq, 0x06);
                     rf_send_frame(&ack);
@@ -734,8 +835,9 @@ bool handle_ota_frame(const rf_frame_t *f) {
             unlink("/tmp/remote_ui.ota.meta");
 
             char bin_path[128] = {0};
-            bool is_pkg = ota_unpack_image("/tmp/remote_ui.ota.gz", "/tmp/remote_ota_pkg", "/data/remote_ui.new",
-                                           bin_path, sizeof(bin_path)) == 1;
+            int unpacked = ota_unpack_image("/tmp/remote_ui.ota.gz", "/tmp/remote_ota_pkg", "/data/remote_ui.new",
+                                            bin_path, sizeof(bin_path));
+            bool is_pkg = unpacked == 1;
 
             bool valid_elf = false;
             FILE *felf = fopen(bin_path, "rb");
@@ -786,7 +888,7 @@ bool handle_ota_frame(const rf_frame_t *f) {
                     return true;
                 }
 
-                system("rm -rf /tmp/remote_ota_pkg /tmp/remote_ui.ota.gz /data/remote_ui.new 2>/dev/null || true");
+                ota_remove_work_files(false);
 
                 rf_build_ack(&ack, g_remote_slot, f->seq, 0x00);
                 rf_send_frame(&ack);
@@ -805,7 +907,7 @@ bool handle_ota_frame(const rf_frame_t *f) {
                      * installed already; a changed rcS.local applies at the next boot. */
                     printf("[*] RF OTA installed on battery: restarting remote_ui instead of rebooting\n");
                     fflush(stdout);
-                    system("/data/remote_sync 2>/dev/null || /data/sync 2>/dev/null || sync 2>/dev/null || true");
+                    ota_sync_all();
                     char *const args[] = { "/data/remote_ui", NULL };
                     execv("/data/remote_ui", args);
                     exit(143); /* execv failed: the supervisor in init.sh starts it again */
@@ -822,8 +924,12 @@ bool handle_ota_frame(const rf_frame_t *f) {
                        "(/sbin/reboot -f 2>/dev/null || reboot -f 2>/dev/null || (sleep 1 && echo b > /proc/sysrq-trigger)) & fi");
                 exit(0);
             } else {
-                printf("[-] OTA ELF verification failed! Corrupted transfer.\n");
-                system("rm -rf /tmp/remote_ota_pkg /data/remote_ui.new /tmp/remote_ui.ota.gz 2>/dev/null || true");
+                /* The Hub gets 0x05 in both cases, as before: only the log tells the cause */
+                if (unpacked < 0)
+                    printf("[-] OTA install: the image could not be unpacked (the cause is above)\n");
+                else
+                    printf("[-] OTA ELF verification failed! Corrupted transfer.\n");
+                ota_remove_work_files(false);
                 rf_build_ack(&ack, g_remote_slot, f->seq, 0x05);
                 rf_send_frame(&ack);
                 ota_set_updating(false);
