@@ -23,6 +23,9 @@ python3 "$SCRIPT_DIR/test_gitignore_rules.py"
 python3 "$SCRIPT_DIR/test_harness_guards.py"
 # No test uses a fixed port: tests that run at the same time must not collide
 python3 "$SCRIPT_DIR/test_no_fixed_ports.py"
+# No fixed /tmp path in the Hub programs: tests that run at the same time must not share a RAM
+# file (payload/source/harmony_tmp.h)
+python3 "$SCRIPT_DIR/test_no_fixed_tmp_paths.py"
 python3 "$SCRIPT_DIR/test_run_tests_script.py"
 
 # Bluetooth reconnect trigger of hw_action.c on the daemon (was a copy of the function in a C test)
