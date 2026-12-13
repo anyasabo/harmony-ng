@@ -15,8 +15,10 @@ echo "=============================================="
 # Build (or reuse when nothing changed) the host daemon the same way the Python harness does:
 # one source list (tests/hub_harness.py), rebuilt when a source or the compile command changed.
 # A failed build stops the script: the API tests below need this binary.
-HOST_BUILD_DIR="$REPO_ROOT/build/tmp/test_host"
+HOST_BUILD_DIR="${HARMONY_TEST_BUILD_DIR:-$REPO_ROOT/build/tmp/test_host}"
 mkdir -p "$HOST_BUILD_DIR"
+HOST_BUILD_DIR="$(cd "$HOST_BUILD_DIR" && pwd)"  # absolute: some tests change their folder
+export HARMONY_TEST_BUILD_DIR="$HOST_BUILD_DIR"
 echo "[-] Building host test daemon (tests/hub_harness.py)..."
 if ! python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import hub_harness; hub_harness.build_hub_daemon_test(); hub_harness.build_mock_lib()' "$SCRIPT_DIR"; then
     echo "[-] FAIL: the host test daemon did not compile"

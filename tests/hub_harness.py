@@ -25,7 +25,9 @@ import time
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.abspath(os.path.join(TESTS_DIR, ".."))
-BUILD_DIR = os.path.join(REPO_ROOT, "build", "tmp", "test_host")
+# The folder of the test programs. tests/run_mock_suite.sh exports it, so every test of one run
+# uses the same folder, and two runs at the same time can use two folders.
+BUILD_DIR = os.path.abspath(os.environ.get("HARMONY_TEST_BUILD_DIR") or os.path.join(REPO_ROOT, "build", "tmp", "test_host"))
 HUB_BIN = os.path.join(BUILD_DIR, "hub_daemon_test")
 MOCK_LIB = os.path.join(BUILD_DIR, "libmock_hardware.so")
 # plugin sockets and logs of the harness daemon: short (a socket path has 108 bytes, a long

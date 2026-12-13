@@ -35,7 +35,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hub_harness import HubHarness, SAMPLE_CONFIG, REPO_ROOT  # noqa: E402
+from hub_harness import BUILD_DIR, HubHarness, SAMPLE_CONFIG, REPO_ROOT  # noqa: E402
 from mock_mqtt import MockBroker, MockClient  # noqa: E402
 import bt_status_seed  # noqa: E402
 
@@ -59,7 +59,7 @@ def load_rf_status():
     """hub_rf's RF status object from the real builder (tests/rf_status_sample.c: a Harmony
     Ultimate in slot 1 with skin 0x64 and EquadID 0x4021, slot 2 empty; dummy addresses)"""
     src = os.path.join(REPO_ROOT, "payload", "source")
-    out = os.path.join(REPO_ROOT, "build", "tmp", "test_host", "rf_status_sample")
+    out = os.path.join(BUILD_DIR, "rf_status_sample")
     os.makedirs(os.path.dirname(out), exist_ok=True)
     subprocess.run(["gcc", "-Wall", "-O2", "-I" + src, os.path.join(REPO_ROOT, "tests", "rf_status_sample.c"),
                     os.path.join(src, "rf_state.c"), os.path.join(src, "rf_api.c"), os.path.join(src, "cJSON.c"),

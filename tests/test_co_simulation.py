@@ -38,7 +38,7 @@ from mock_rf_router import CC2544VirtualRouter
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, ".."))
 MOCK_BASE = "/tmp/harmony_mock"
 
-from hub_harness import read_port_file  # noqa: E402
+from hub_harness import BUILD_DIR, HUB_BIN, MOCK_LIB, read_port_file  # noqa: E402
 from ir_rx_signal import ir_rx_bitstream  # noqa: E402  (the receiver's data, shared with test_ws_events)
 
 # Unit id of the co-simulation Hub and the MQTT client id derived from it (mqtt_client_id_for_hub:
@@ -79,7 +79,7 @@ class CoSimulationRunner:
         self.rf_router = CC2544VirtualRouter(MOCK_BASE)
         self.hub_proc = None
         self.port = None  # the daemon's port, from its --port-file
-        self.hub_log_path = os.path.join(REPO_ROOT, "build/tmp/test_host", "co_sim_hub_daemon.log")
+        self.hub_log_path = os.path.join(BUILD_DIR, "co_sim_hub_daemon.log")
         self.passed = 0
         self.failed = 0
 
@@ -141,7 +141,7 @@ class CoSimulationRunner:
         print(f"    mock hardware under {MOCK_BASE}")
 
         # 2. Start Hub Daemon in Host Test Mode
-        hub_bin = os.path.join(REPO_ROOT, "build/tmp/test_host/hub_daemon_test")
+        hub_bin = HUB_BIN
         # Rebuild when any daemon source is newer than the binary: building only when it was
         # missing kept testing an old daemon after a source change
         src_dir = os.path.join(REPO_ROOT, "payload/source")
@@ -160,7 +160,7 @@ class CoSimulationRunner:
         env = os.environ.copy()
         env["HARMONY_MOCK_DIR"] = MOCK_BASE
         env["HARMONY_MOCK_ROLE"] = "hub"
-        libmock = os.path.join(REPO_ROOT, "build/tmp/test_host/libmock_hardware.so")
+        libmock = MOCK_LIB
         if os.path.exists(libmock):
             env["LD_PRELOAD"] = libmock
 

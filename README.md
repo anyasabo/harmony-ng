@@ -408,6 +408,8 @@ bash tests/run_mock_suite.sh  # firmware tests
 
 CI runs both test suites on Python 3.13 against mock hardware; neither needs a Hub or a remote.
 
+The test programs go to `build/tmp/test_host`. `HARMONY_TEST_BUILD_DIR` sets another folder, for example one for each of two runs at the same time.
+
 The web UIs come in six languages; see [`docs/TRANSLATIONS.md`](docs/TRANSLATIONS.md) for how texts are translated and how to check them.
 
 ---

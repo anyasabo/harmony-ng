@@ -9,9 +9,12 @@ build_test() { gcc -Werror=implicit-function-declaration "$@" || { echo "[-] A t
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-BUILD_DIR="$REPO_ROOT/build/tmp/test_host"
-
+# HARMONY_TEST_BUILD_DIR: the folder of the test programs (one for each suite run at the same time).
+BUILD_DIR="${HARMONY_TEST_BUILD_DIR:-$REPO_ROOT/build/tmp/test_host}"
 mkdir -p "$BUILD_DIR"
+BUILD_DIR="$(cd "$BUILD_DIR" && pwd)"  # absolute: some tests change their folder
+export HARMONY_TEST_BUILD_DIR="$BUILD_DIR"
+
 
 echo "==========================================================="
 echo "  Harmony Automated Full-Stack User-Space Test Suite       "

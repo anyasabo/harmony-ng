@@ -22,6 +22,13 @@ BEARSSL_DIR="${BEARSSL_DIR:-$SCRIPT_DIR/tmp/bearssl}"
 BEARSSL_VENDOR="$SCRIPT_DIR/vendor/bearssl"
 STAMP=".bearssl_commit"
 
+# Two builds at the same time (two test runs, or a test run and build/compile_all.sh) share
+# BEARSSL_DIR: one at a time prepares it. The lock ends when the script ends. flock is in
+# util-linux.
+mkdir -p "$(dirname "$BEARSSL_DIR")"
+exec 9>"$BEARSSL_DIR.lock"
+flock 9
+
 if [ "$(cat "$BEARSSL_DIR/$STAMP" 2>/dev/null)" = "$BEARSSL_COMMIT" ]; then
     exit 0
 fi

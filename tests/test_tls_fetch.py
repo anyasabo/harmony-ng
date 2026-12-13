@@ -24,9 +24,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(TESTS_DIR)
 SRC = os.path.join(REPO, "payload", "source")
-BUILD = os.path.join(REPO, "build", "tmp", "test_host")
 sys.path.insert(0, TESTS_DIR)
-from hub_harness import build_hub_fetch_test  # noqa: E402
+from hub_harness import BUILD_DIR as BUILD, build_hub_fetch_test  # noqa: E402
 
 SEEN = []
 

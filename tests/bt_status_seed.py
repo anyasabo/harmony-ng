@@ -9,10 +9,12 @@ host), and the fixtures followed the hand-made one.
 import os
 import subprocess
 
+from hub_harness import BUILD_DIR
+
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(TESTS_DIR)
 BT_STATUS_FILE = "/tmp/hub_btstack_status.json"
-_BIN = os.path.join(REPO_ROOT, "build", "tmp", "test_host", "bt_status_sample")
+_BIN = os.path.join(BUILD_DIR, "bt_status_sample")
 _SRCS = [os.path.join(TESTS_DIR, "bt_status_sample.c"),
          os.path.join(REPO_ROOT, "payload", "source", "hub_btstack", "bt_status_json.c")]
 
