@@ -21,6 +21,7 @@
 #include <sys/time.h>
 
 #include "rf_state.h"
+#include "harmony_tmp.h"
 #include "rf_proto.h"
 #include "rf_api.h"
 #include "rf_sync.h"
@@ -275,7 +276,7 @@ int main(void) {
 
     /* 7. An image older than 2 hours is purged together with its channel record */
     write_file("/tmp/remote_ui.ota.gz", "stale image");
-    write_file(RF_OTA_IMAGE_RECORD, "stale record");
+    write_file("/tmp/" HARMONY_TMP_REMOTE_OTA_RECORD, "stale record");
     {
         struct timeval old_tv[2];
         gettimeofday(&old_tv[0], NULL);
@@ -287,10 +288,10 @@ int main(void) {
     g_ack_status = 0;
     rf_ota_sender_worker((void *)(uintptr_t)1);
     CHECK(access("/tmp/remote_ui.ota.gz", F_OK) != 0, "image older than 2 hours purged");
-    CHECK(access(RF_OTA_IMAGE_RECORD, F_OK) != 0, "its channel record purged with it");
+    CHECK(access("/tmp/" HARMONY_TMP_REMOTE_OTA_RECORD, F_OK) != 0, "its channel record purged with it");
 
     /* 8. Clean up */
-    unlink(RF_OTA_IMAGE_RECORD);
+    unlink("/tmp/" HARMONY_TMP_REMOTE_OTA_RECORD);
     unlink("/tmp/remote_ui.ota.gz");
     unlink("/tmp/remote_manifest.json");
     unlink("/data/harmony/remote_ui.version");

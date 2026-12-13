@@ -13,12 +13,13 @@ restart the Hub until the update ran again (test daemon on a private mock root).
 - /data/harmony/kernel_retry (the kernel was not written, the old system is whole; it holds that
   release's version): the update stays offered, kernel_incomplete is false and the Hub may reboot;
   a mark of another version is ignored;
-- the test build reads the marks from HARMONY_TEST_KERNEL_INCOMPLETE and HARMONY_TEST_KERNEL_RETRY,
-  never the host's /tmp.
+- the test build reads the mark from its own /tmp (HubHarness tmp_dir) and the retry mark from
+  HARMONY_TEST_KERNEL_RETRY, never the host's /tmp or /data.
 """
 
 import os
 import re
+import shutil
 import sys
 import tempfile
 
@@ -48,15 +49,12 @@ def main():
     uptime = os.path.join(work, "uptime")
     with open(uptime, "w") as f:
         f.write("1000.00 0.0\n")
-    env = {"HARMONY_TEST_KERNEL_INCOMPLETE": mark, "HARMONY_TEST_KERNEL_RETRY": retry, "HARMONY_TEST_UPTIME_FILE": uptime,
-           "HARMONY_TEST_UPDATE_STATE": os.path.join(work, "state"),
-           "HARMONY_TEST_UPDATE_LOG": os.path.join(work, "log"),
-           "HARMONY_TEST_UPDATING_FLAG": os.path.join(work, "flag")}
+    env = {"HARMONY_TEST_KERNEL_RETRY": retry, "HARMONY_TEST_UPTIME_FILE": uptime}
     wifi = {"ssid": "Home", "password": "secret-password", "apply": "reboot", "force": True}
     usb = {"action": "setup", "device": "/dev/sda", "confirm": True}
     ver = harmony_version()
 
-    with HubHarness(env=env) as hub:
+    with HubHarness(env=env, tmp_dir=work) as hub:
         # without the mark
         st, r = hub.http_get("/api/update-status")
         check(st == 200 and r.get("kernel_incomplete") is False, "status without the mark: kernel_incomplete false", r)
@@ -99,6 +97,7 @@ def main():
         st, r = hub.http_get("/api/update-status")
         check(r.get("update_available") is False, "a retry mark of another version is ignored", r)
         os.unlink(retry)
+    shutil.rmtree(work, ignore_errors=True)  # the daemon's /tmp too
 
     if failures:
         print("FAILED: %d check(s): %s" % (len(failures), ", ".join(failures)))

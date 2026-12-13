@@ -9,6 +9,7 @@
 #include "hub_info.h"
 #include "orchestrator.h"
 #include "cJSON.h"
+#include "harmony_tmp.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,22 +46,23 @@ static void write_latest_version(const char *ver) {
     }
 }
 
-/* /tmp/hub_updating.flag: set while update.sh apply runs (its exit removes it). The test build
- * points it, the state file, the apply log and the uptime file elsewhere (HARMONY_TEST_*), and
- * without them at a path that does not exist: a host test never reads or writes the host's /tmp. */
+/* The files of update.sh in RAM (harmony_tmp.h; the test build: each daemon has its own folder).
+ * hub_updating.flag: set while update.sh apply runs (its exit removes it).
+ * hub_update.state: state=running|restarting|failed, version=<new> when restarting,
+ * run=<id of the apply> (update_run: written once when the apply starts, by this daemon or by
+ * update.sh, and carried to restarting or failed), since=<seconds since boot> when written.
+ * update_apply.log: the output of the apply. */
+#define UPDATING_FLAG_NAME "hub_updating.flag"
+#define UPDATE_STATE_NAME "hub_update.state"
+#define UPDATE_LOG_NAME "update_apply.log"
+
+/* The test build reads the files below from HARMONY_TEST_*, and without them from a path that
+ * does not exist: a host test never reads or writes the host's /proc/uptime or /data. */
 #ifdef TEST_HARNESS
 #define OTA_PATH(env, path) do { const char *p = getenv(env); return p && p[0] ? p : "/nonexistent" path; } while (0)
 #else
 #define OTA_PATH(env, path) return path
 #endif
-static const char *updating_flag_path(void) { OTA_PATH("HARMONY_TEST_UPDATING_FLAG", "/tmp/hub_updating.flag"); }
-
-/* /tmp/hub_update.state (update.sh), in RAM: state=running|restarting|failed, version=<new> when
- * restarting, run=<id of the apply> (update_run: written once when the apply starts, by this
- * daemon or by update.sh, and carried to restarting or failed), since=<seconds since boot> when
- * written. /tmp/update_apply.log: the output of the apply. */
-static const char *update_state_path(void) { OTA_PATH("HARMONY_TEST_UPDATE_STATE", "/tmp/hub_update.state"); }
-static const char *update_log_path(void) { OTA_PATH("HARMONY_TEST_UPDATE_LOG", "/tmp/update_apply.log"); }
 static const char *uptime_path(void) { OTA_PATH("HARMONY_TEST_UPTIME_FILE", "/proc/uptime"); }
 
 /* The update channel (ota_channel.h, the same file and test override HARMONY_TEST_UPDATE_CHANNEL)
@@ -251,7 +253,8 @@ static void read_update_state(char *state, size_t state_sz, char *ver, size_t ve
     state[0] = ver[0] = '\0';
     if (run) run[0] = '\0';
     *since = -1;
-    FILE *f = fopen(update_state_path(), "r");
+    char path[HARMONY_TMP_PATH_MAX];
+    FILE *f = fopen(harmony_tmp_path(path, sizeof(path), UPDATE_STATE_NAME), "r");
     if (!f) return;
     while (fgets(line, sizeof(line), f)) {
         line[strcspn(line, "\r\n")] = '\0';
@@ -299,7 +302,8 @@ static void new_update_run(char *out, size_t out_sz) {
 static void read_update_log(char *last, size_t last_sz, char *err, size_t err_sz) {
     char line[256];
     last[0] = err[0] = '\0';
-    FILE *f = fopen(update_log_path(), "r");
+    char path[HARMONY_TMP_PATH_MAX];
+    FILE *f = fopen(harmony_tmp_path(path, sizeof(path), UPDATE_LOG_NAME), "r");
     if (!f) return;
     while (fgets(line, sizeof(line), f)) {
         line[strcspn(line, "\r\n")] = '\0';
@@ -317,7 +321,8 @@ static void read_update_log(char *last, size_t last_sz, char *err, size_t err_sz
  * back after it was written) does not count either. */
 static int update_run_active(const char *state, long since) {
     struct stat fst;
-    if (stat(updating_flag_path(), &fst) != 0) return 0;
+    char path[HARMONY_TMP_PATH_MAX];
+    if (stat(harmony_tmp_path(path, sizeof(path), UPDATING_FLAG_NAME), &fst) != 0) return 0;
     long up = uptime_secs();
     if (strcmp(state, "running") == 0 && since >= 0 && up >= 0) return up >= since && up - since < 1800;
     time_t now = time(NULL);
@@ -346,13 +351,11 @@ static const char *update_state_now(char *target, size_t target_sz, char *run, s
     return update_run_active(state, since) ? "running" : "idle";
 }
 
-/* the test build reads it from HARMONY_TEST_KERNEL_INCOMPLETE, never the host's /tmp */
-static const char *kernel_incomplete_path(void) { OTA_PATH("HARMONY_TEST_KERNEL_INCOMPLETE", KERNEL_INCOMPLETE_FLAG); }
-
 static const char *kernel_retry_path(void) { OTA_PATH("HARMONY_TEST_KERNEL_RETRY", KERNEL_RETRY_FLAG); }
 
 int ota_kernel_incomplete(void) {
-    return access(kernel_incomplete_path(), F_OK) == 0;
+    char path[HARMONY_TMP_PATH_MAX];
+    return access(harmony_tmp_path(path, sizeof(path), KERNEL_INCOMPLETE_NAME), F_OK) == 0;
 }
 
 /* the retry mark holds the version whose kernel step did not run: it counts only while that
@@ -382,12 +385,14 @@ void ota_update_state_init(void) {
     char state[16], target[64];
     long since;
     read_update_state(state, sizeof(state), target, sizeof(target), NULL, 0, &since);
-    if (strcmp(state, "restarting") == 0) unlink(update_state_path());
+    char path[HARMONY_TMP_PATH_MAX];
+    if (strcmp(state, "restarting") == 0) unlink(harmony_tmp_path(path, sizeof(path), UPDATE_STATE_NAME));
 }
 
 /* state=running for an apply this daemon starts, with its run id, on the uptime clock */
 static void write_running_state(const char *run) {
-    FILE *sf = fopen(update_state_path(), "w");
+    char path[HARMONY_TMP_PATH_MAX];
+    FILE *sf = fopen(harmony_tmp_path(path, sizeof(path), UPDATE_STATE_NAME), "w");
     if (!sf) return;
     long up = uptime_secs();
     fprintf(sf, "state=running\nrun=%s\n", run);
@@ -616,26 +621,22 @@ cJSON *ota_update_apply(const cJSON *params) {
     }
     char run[UPDATE_RUN_MAX];
     new_update_run(run, sizeof(run));
-#ifdef TEST_HARNESS
-    if (getenv("HARMONY_TEST_UPDATING_FLAG"))
-#endif
-    {
-        FILE *uf = fopen(updating_flag_path(), "w");
-        if (uf) fclose(uf);
-    }
-#ifdef TEST_HARNESS
-    if (getenv("HARMONY_TEST_UPDATE_STATE"))
-#endif
+    char flag[HARMONY_TMP_PATH_MAX];
+    FILE *uf = fopen(harmony_tmp_path(flag, sizeof(flag), UPDATING_FLAG_NAME), "w");
+    if (uf) fclose(uf);
     write_running_state(run); /* replaces the state of an earlier run; an older update.sh writes none */
 
     /* The fallback (no update.sh) installs nothing and only restarts the services: it removes the
      * flag first ("init.sh stop" kills this shell, whose command line names init.sh), and the
      * services get /dev/null, not the apply log, as their output. update.sh writes its states
      * with the run id it gets here (HARMONY_UPDATE_RUN), so the apply keeps one id throughout. */
-    char cmd[832] = {0};
+    char state_path[HARMONY_TMP_PATH_MAX], log_path[HARMONY_TMP_PATH_MAX];
+    harmony_tmp_path(state_path, sizeof(state_path), UPDATE_STATE_NAME);
+    harmony_tmp_path(log_path, sizeof(log_path), UPDATE_LOG_NAME);
+    char cmd[832 + 3 * HARMONY_TMP_PATH_MAX] = {0};
     snprintf(cmd, sizeof(cmd),
-        "/bin/sh -c 'sleep 1; if [ -x /data/harmony/update.sh ]; then HARMONY_UPDATE_RUN=%s /data/harmony/update.sh apply \"%s\" \"%s\"; else rm -f /tmp/hub_updating.flag /tmp/hub_update.state; /data/harmony/scripts/init.sh restart >/dev/null 2>&1 </dev/null; fi' >/tmp/update_apply.log 2>&1 &",
-        run, repo, token);
+        "/bin/sh -c 'sleep 1; if [ -x /data/harmony/update.sh ]; then HARMONY_UPDATE_RUN=%s /data/harmony/update.sh apply \"%s\" \"%s\"; else rm -f %s %s; /data/harmony/scripts/init.sh restart >/dev/null 2>&1 </dev/null; fi' >%s 2>&1 &",
+        run, repo, token, flag, state_path, log_path);
 #ifndef TEST_HARNESS
     system(cmd);
 #else
@@ -675,20 +676,17 @@ cJSON *ota_update_apply_blocked(void) {
     return o;
 }
 
-/* The remote image hub_rf keeps in /tmp after a transfer that can be resumed (rf_ota.c), with
- * its manifest and the record of the channel it was checked for. The test build moves the
- * directory (HARMONY_TEST_REMOTE_OTA_DIR). */
-static const char *remote_ota_dir(void) { OTA_PATH("HARMONY_TEST_REMOTE_OTA_DIR", "/tmp"); }
+/* The remote image hub_rf keeps in RAM (harmony_tmp.h) after a transfer that can be resumed
+ * (rf_ota.c), with its manifest and the record of the channel it was checked for */
 
 /* A channel change, or the development channel dropped: a retained remote image was checked for
  * the channel before, and a retry sends it without a new check */
 static void drop_retained_remote_image(void) {
-    static const char *const names[] = { "remote_ui.ota.gz", "remote_manifest.json", "remote_manifest.json.sig",
-                                         "remote_ui.ota.channel" };
-    char p[256];
+    static const char *const names[] = { HARMONY_TMP_REMOTE_OTA_IMAGE, HARMONY_TMP_REMOTE_OTA_MANIFEST,
+                                         HARMONY_TMP_REMOTE_OTA_SIG, HARMONY_TMP_REMOTE_OTA_RECORD };
+    char p[HARMONY_TMP_PATH_MAX];
     for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
-        snprintf(p, sizeof(p), "%s/%s", remote_ota_dir(), names[i]);
-        unlink(p);
+        unlink(harmony_tmp_path(p, sizeof(p), names[i]));
     }
 }
 
@@ -801,9 +799,9 @@ int ota_channel_drop_dev_if_auth_off(void) {
     return 1;
 }
 
-/* the development build list: update.sh dev-list writes it; the test build reads
- * HARMONY_TEST_DEV_INDEX and runs nothing */
-static const char *dev_index_path(void) { OTA_PATH("HARMONY_TEST_DEV_INDEX", "/tmp/update_dev_index.json"); }
+/* the development build list in RAM (harmony_tmp.h): update.sh dev-list writes it; the test
+ * build runs nothing and reads the file the test wrote */
+#define DEV_INDEX_NAME "update_dev_index.json"
 
 #define DEV_INDEX_MAX (256 * 1024)
 #define DEV_BUILDS_MAX 64
@@ -915,7 +913,8 @@ cJSON *ota_dev_builds(int *code) {
     }
 #endif
     char *text = NULL;
-    FILE *f = fopen(dev_index_path(), "r");
+    char path[HARMONY_TMP_PATH_MAX];
+    FILE *f = fopen(harmony_tmp_path(path, sizeof(path), DEV_INDEX_NAME), "r");
     if (f) {
         text = malloc(DEV_INDEX_MAX + 1);
         size_t n = text ? fread(text, 1, DEV_INDEX_MAX + 1, f) : 0;

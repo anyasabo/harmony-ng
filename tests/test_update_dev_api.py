@@ -70,14 +70,13 @@ def main():
     channel = os.path.join(d, "update_channel")
     switch = os.path.join(d, "update_channel_switch")
     conf = os.path.join(d, "update_state.conf")
-    index = os.path.join(d, "index.json")
+    index = os.path.join(d, "update_dev_index.json")
     state = os.path.join(d, "hub_update.state")
     flag = os.path.join(d, "hub_updating.flag")
     uptime = os.path.join(d, "uptime")
     write(uptime, "1000.00 0.0\n")
-    rtmp = os.path.join(d, "rtmp")  # hub_rf's /tmp: the retained remote image
-    os.mkdir(rtmp)
-    remote_files = [os.path.join(rtmp, n) for n in ("remote_ui.ota.gz", "remote_manifest.json",
+    # d is the daemon's /tmp (tmp_dir), also hub_rf's on the Hub: the retained remote image
+    remote_files = [os.path.join(d, n) for n in ("remote_ui.ota.gz", "remote_manifest.json",
                                                     "remote_manifest.json.sig", "remote_ui.ota.channel")]
 
     def stage_remote():
@@ -87,14 +86,12 @@ def main():
     def remote_left():
         return [os.path.basename(p) for p in remote_files if os.path.exists(p)]
     env = {"HARMONY_TEST_UPDATE_CHANNEL": channel, "HARMONY_TEST_UPDATE_CHANNEL_SWITCH": switch,
-           "HARMONY_TEST_UPDATE_CONF": conf, "HARMONY_TEST_DEV_INDEX": index, "HARMONY_TEST_UPDATE_STATE": state,
-           "HARMONY_TEST_UPDATING_FLAG": flag, "HARMONY_TEST_UPTIME_FILE": uptime, "HARMONY_TEST_DEV_KEYS": "1",
-           "HARMONY_TEST_REMOTE_OTA_DIR": rtmp}
+           "HARMONY_TEST_UPDATE_CONF": conf, "HARMONY_TEST_UPTIME_FILE": uptime, "HARMONY_TEST_DEV_KEYS": "1"}
     try:
         print("[-] Authentication off")
         write(channel, "pr:5\n")  # left from a time with authentication on
         write(switch, "pr:5\n")
-        with HubHarness(host="127.0.0.2", env=env) as hub:
+        with HubHarness(host="127.0.0.2", env=env, tmp_dir=d) as hub:
             check(read(channel) is None and read(switch) is None,
                   "a development channel found at start with authentication off goes back to stable",
                   (read(channel), read(switch)))
@@ -122,7 +119,7 @@ def main():
             os.unlink(channel)
 
         print("[-] Authentication on")
-        with HubHarness(host="127.0.0.2", env=env, extra_config_files={"users.json": USERS}) as hub:
+        with HubHarness(host="127.0.0.2", env=env, tmp_dir=d, extra_config_files={"users.json": USERS}) as hub:
             latest = os.path.join(hub.data_dir, "latest_version")
             avail = os.path.join(hub.data_dir, "update_available.flag")
             write(latest, "3.0.0\n")
@@ -279,7 +276,7 @@ def main():
         print("[-] No development key in the firmware")
         nokey = dict(env)
         nokey["HARMONY_TEST_DEV_KEYS"] = "0"
-        with HubHarness(host="127.0.0.2", env=nokey, extra_config_files={"users.json": USERS}) as hub:
+        with HubHarness(host="127.0.0.2", env=nokey, tmp_dir=d, extra_config_files={"users.json": USERS}) as hub:
             st, r = hub.http_post("/api/update-channel", {"channel": "nightly"}, headers=ADMIN)
             check(st == 400 and "No development key" in str(r.get("error")), "400 without a development key", (st, r))
             write(channel, "nightly\n")
@@ -289,7 +286,7 @@ def main():
             os.unlink(channel)
 
         print("[-] The update_channel action")
-        with HubHarness(env=env, extra_config_files={"users.json": USERS}) as hub:
+        with HubHarness(env=env, tmp_dir=d, extra_config_files={"users.json": USERS}) as hub:
             ws = WsClient("127.0.0.1", hub.port)
             ws.recv_json(timeout=5)  # snapshot
 
@@ -318,7 +315,7 @@ def main():
                 cfg.update(username="hub", password="brokerpass")
             what = "a broker with a login" if login else "an open broker"
             try:
-                with HubHarness(env=dict(env, HARMONY_MQTT_LIVE="1"),
+                with HubHarness(env=dict(env, HARMONY_MQTT_LIVE="1"), tmp_dir=d,
                                 extra_config_files={"users.json": USERS}, extra_data_files={"mqtt.json": cfg}):
                     cl = MockClient("127.0.0.1", broker.port, "devota-test")
                     cl.subscribe(base + "/cmd/response")

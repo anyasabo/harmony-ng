@@ -8,6 +8,7 @@
 #include "cJSON.h"
 #include "ota_source.h"
 #include "ota_channel.h"
+#include "harmony_tmp.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -244,8 +245,9 @@ static void get_hub_version(char *out_ver, size_t sz) {
 }
 
 bool rf_ota_verify_manifest(const uint8_t *digest, char *err_buf, size_t err_sz) {
-    const char *manifest_path = "/tmp/remote_manifest.json";
-    const char *sig_path = "/tmp/remote_manifest.json.sig";
+    char manifest_path[HARMONY_TMP_PATH_MAX], sig_path[HARMONY_TMP_PATH_MAX];
+    harmony_tmp_path(manifest_path, sizeof(manifest_path), HARMONY_TMP_REMOTE_OTA_MANIFEST);
+    harmony_tmp_path(sig_path, sizeof(sig_path), HARMONY_TMP_REMOTE_OTA_SIG);
     if (err_buf && err_sz > 0) {
         snprintf(err_buf, err_sz, "Remote OTA manifest missing or invalid");
     }
@@ -454,8 +456,12 @@ void *rf_ota_sender_worker(void *arg) {
     g_rf_ota.total_chunks = 0;
     pthread_mutex_unlock(&g_ota_lock);
 
-    const char *ota_path = "/tmp/remote_ui.ota.gz";
-    const char *manifest_path = "/tmp/remote_manifest.json";
+    char ota_path[HARMONY_TMP_PATH_MAX], manifest_path[HARMONY_TMP_PATH_MAX], sig_path[HARMONY_TMP_PATH_MAX];
+    char record_path[HARMONY_TMP_PATH_MAX];
+    harmony_tmp_path(ota_path, sizeof(ota_path), HARMONY_TMP_REMOTE_OTA_IMAGE);
+    harmony_tmp_path(manifest_path, sizeof(manifest_path), HARMONY_TMP_REMOTE_OTA_MANIFEST);
+    harmony_tmp_path(sig_path, sizeof(sig_path), HARMONY_TMP_REMOTE_OTA_SIG);
+    harmony_tmp_path(record_path, sizeof(record_path), HARMONY_TMP_REMOTE_OTA_RECORD);
 
     /* Age limit: purge image if older than 2 hours to avoid stale RAM retention */
     struct stat ota_st;
@@ -464,20 +470,20 @@ void *rf_ota_sender_worker(void *arg) {
             printf("[*] Remote OTA image in /tmp is older than 2 hours; purging stale cache\n");
             unlink(ota_path);
             unlink(manifest_path);
-            unlink("/tmp/remote_manifest.json.sig");
-            unlink(RF_OTA_IMAGE_RECORD);
+            unlink(sig_path);
+            unlink(record_path);
         }
     }
 
     /* a retained image checked for another channel (or never checked, on a development channel)
      * is not sent: it is fetched and checked again */
     char why[200];
-    if (access(ota_path, R_OK) == 0 && !rf_ota_retained_image_usable(ota_path, RF_OTA_IMAGE_RECORD, why, sizeof(why))) {
+    if (access(ota_path, R_OK) == 0 && !rf_ota_retained_image_usable(ota_path, record_path, why, sizeof(why))) {
         printf("[*] Remote OTA image in /tmp not used (%s): fetching it again\n", why);
         unlink(ota_path);
         unlink(manifest_path);
-        unlink("/tmp/remote_manifest.json.sig");
-        unlink(RF_OTA_IMAGE_RECORD);
+        unlink(sig_path);
+        unlink(record_path);
     }
 
     bool was_staged = (access(ota_path, R_OK) == 0);
@@ -487,19 +493,20 @@ void *rf_ota_sender_worker(void *arg) {
         printf("[*] Remote OTA image not found in /tmp. Downloading to %s...\n", ota_path);
         char repo[256] = {0};
         get_ota_repo_source(repo, sizeof(repo));
-        char fetch_cmd[512];
-        snprintf(fetch_cmd, sizeof(fetch_cmd), "/data/harmony/update.sh fetch-remote-ota '%s' >/tmp/ota_fetch.log 2>&1", repo);
+        char fetch_cmd[512 + HARMONY_TMP_PATH_MAX], fetch_log[HARMONY_TMP_PATH_MAX];
+        snprintf(fetch_cmd, sizeof(fetch_cmd), "/data/harmony/update.sh fetch-remote-ota '%s' >%s 2>&1", repo,
+                 harmony_tmp_path(fetch_log, sizeof(fetch_log), "ota_fetch.log"));
         int rc = -1;
         if (access("/data/harmony/update.sh", X_OK) == 0) {
             rc = system(fetch_cmd);
         }
         if (rc != 0 || access(ota_path, R_OK) != 0) {
-            char wget_cmd[1400];
+            char wget_cmd[1400 + 3 * HARMONY_TMP_PATH_MAX];
             snprintf(wget_cmd, sizeof(wget_cmd),
-                     "LD_LIBRARY_PATH=/data/harmony/lib /data/harmony/bin/hub_fetch -T 10 -o /tmp/remote_manifest.json '%s/manifest.json' 2>/dev/null; "
-                     "LD_LIBRARY_PATH=/data/harmony/lib /data/harmony/bin/hub_fetch -T 10 -o /tmp/remote_manifest.json.sig '%s/manifest.json.sig' 2>/dev/null; "
-                     "LD_LIBRARY_PATH=/data/harmony/lib /data/harmony/bin/hub_fetch -T 20 -o /tmp/remote_ui.ota.gz '%s/bin/arm/remote_ui.ota.gz' 2>/dev/null",
-                     repo, repo, repo);
+                     "LD_LIBRARY_PATH=/data/harmony/lib /data/harmony/bin/hub_fetch -T 10 -o %s '%s/manifest.json' 2>/dev/null; "
+                     "LD_LIBRARY_PATH=/data/harmony/lib /data/harmony/bin/hub_fetch -T 10 -o %s '%s/manifest.json.sig' 2>/dev/null; "
+                     "LD_LIBRARY_PATH=/data/harmony/lib /data/harmony/bin/hub_fetch -T 20 -o %s '%s/bin/arm/remote_ui.ota.gz' 2>/dev/null",
+                     manifest_path, repo, sig_path, repo, ota_path, repo);
             system(wget_cmd);
         }
         f = fopen(ota_path, "rb");
@@ -569,7 +576,7 @@ void *rf_ota_sender_worker(void *arg) {
         }
         /* checked for this channel: a retry of a transfer that can be resumed may send it again
          * on this channel only (rf_ota_retained_image_usable) */
-        rf_ota_record_image_channel(RF_OTA_IMAGE_RECORD, ota_digest);
+        rf_ota_record_image_channel(record_path, ota_digest);
     }
 
     /* a config push that runs (or started while this downloaded) ends first: both use the radio

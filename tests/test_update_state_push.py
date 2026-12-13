@@ -19,8 +19,8 @@
   second one run; the daemon's own apply writes a new id that the failure keeps; an idle state with
   its record still there keeps the id; no record (or no valid id), no update_run.
 
-The test build points the flag, state, log and uptime at temporary files (HARMONY_TEST_*) and
-never runs the updater.
+The flag, the state and the log are in the daemon's /tmp (HubHarness tmp_dir), the uptime is a
+temporary file (HARMONY_TEST_UPTIME_FILE), and the test build never runs the updater.
 """
 
 import base64
@@ -106,8 +106,7 @@ def main():
     state = os.path.join(tmp, "hub_update.state")
     log = os.path.join(tmp, "update_apply.log")
     uptime = os.path.join(tmp, "uptime")
-    env = {"HARMONY_TEST_UPDATING_FLAG": flag, "HARMONY_TEST_UPDATE_STATE": state, "HARMONY_TEST_UPDATE_LOG": log,
-           "HARMONY_TEST_UPTIME_FILE": uptime, "HARMONY_TEST_UPDATE_CHANNEL": os.path.join(tmp, "update_channel"),
+    env = {"HARMONY_TEST_UPTIME_FILE": uptime, "HARMONY_TEST_UPDATE_CHANNEL": os.path.join(tmp, "update_channel"),
            "HARMONY_TEST_UPDATE_CONF": os.path.join(tmp, "update_state.conf"), "HARMONY_MQTT_LIVE": "1"}
     write(uptime, "1000.50 0.0\n")
     broker = MockBroker()
@@ -129,7 +128,7 @@ def main():
         return h
 
     try:
-        with HubHarness(env=env, extra_data_files={"mqtt.json": mqtt_cfg}) as hub:
+        with HubHarness(env=env, tmp_dir=tmp, extra_data_files={"mqtt.json": mqtt_cfg}) as hub:
             deadline = time.time() + 10
             while time.time() < deadline and (BASE + "/status") not in broker.retained:
                 time.sleep(0.1)
@@ -316,7 +315,7 @@ def main():
         users = {"auth_enabled": True, "users": [
             {"username": "admin", "password": "secret123", "role": "admin"},
             {"username": "guest", "password": "guestpass", "role": "user"}]}
-        with HubHarness(host="127.0.0.2", env=env, extra_config_files={"users.json": users}) as ahub:
+        with HubHarness(host="127.0.0.2", env=env, tmp_dir=tmp, extra_config_files={"users.json": users}) as ahub:
             def basic(u, p):
                 return {"Authorization": "Basic " + base64.b64encode(("%s:%s" % (u, p)).encode()).decode()}
 

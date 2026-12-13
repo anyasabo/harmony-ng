@@ -25,6 +25,7 @@
 
 import os
 import re
+import shutil
 import sys
 import tempfile
 import time
@@ -61,8 +62,7 @@ def main():
     uptime = os.path.join(flag_dir, "uptime")
     channel = os.path.join(flag_dir, "update_channel")
     conf = os.path.join(flag_dir, "update_state.conf")
-    env = {"HARMONY_TEST_UPDATING_FLAG": flag, "HARMONY_TEST_UPDATE_STATE": state, "HARMONY_TEST_UPDATE_LOG": log,
-           "HARMONY_TEST_UPTIME_FILE": uptime, "HARMONY_TEST_UPDATE_CHANNEL": channel,
+    env = {"HARMONY_TEST_UPTIME_FILE": uptime, "HARMONY_TEST_UPDATE_CHANNEL": channel,
            "HARMONY_TEST_UPDATE_CONF": conf}
 
     def write(path, text):
@@ -75,7 +75,7 @@ def main():
 
     try:
         write(uptime, "1000.50 0.0\n")
-        with HubHarness(env=env) as hub:
+        with HubHarness(env=env, tmp_dir=flag_dir) as hub:
             st, r = hub.http_get("/api/update-status")
             check(st == 200 and r.get("update_state") == "idle" and r.get("updating") is False,
                   "status before any update: idle", (st, r))
@@ -220,12 +220,12 @@ def main():
         # The daemon that starts is the restart: "restarting" ends even when the version installed
         # is not the one it runs (a deploy of an older build, a manifest above the binary)
         write(state, "state=restarting\nversion=99.0.0\n")
-        with HubHarness(env=env) as hub:
+        with HubHarness(env=env, tmp_dir=flag_dir) as hub:
             st, r = hub.http_get("/api/update-status")
             check(r.get("update_state") == "idle" and r.get("updating") is False and not os.path.exists(state),
                   "a daemon start ends restarting", r)
         write(state, "state=failed\n")
-        with HubHarness(env=env) as hub:
+        with HubHarness(env=env, tmp_dir=flag_dir) as hub:
             st, r = hub.http_get("/api/update-status")
             check(r.get("update_state") == "failed", "a daemon start keeps failed", r)
 
@@ -235,7 +235,7 @@ def main():
         for source, how in (("", "kernel UUID"), (os.path.join(flag_dir, "no_uuid"), "fallback")):
             runs = []
             write(uptime, "1500.25 0.0\n")
-            with HubHarness(env=dict(env, HARMONY_TEST_UPDATE_RUN_SOURCE=source), log_path=daemon_log) as hub:
+            with HubHarness(env=dict(env, HARMONY_TEST_UPDATE_RUN_SOURCE=source), tmp_dir=flag_dir, log_path=daemon_log) as hub:
                 for _ in range(2):
                     write(state, "state=failed\nsince=1500\n")
                     if os.path.exists(flag):
@@ -251,10 +251,7 @@ def main():
                                          for rid, c in zip(runs, cmds)),
                   "%s: the command passes the id to update.sh" % how, cmds)
     finally:
-        for pth in (flag, state, log, uptime, channel, conf, os.path.join(flag_dir, "daemon.log")):
-            if os.path.exists(pth):
-                os.unlink(pth)
-        os.rmdir(flag_dir)
+        shutil.rmtree(flag_dir, ignore_errors=True)  # the daemon's /tmp too
 
     if failures:
         print("update API: %d FAILED" % len(failures))

@@ -113,6 +113,14 @@ def watch_handoff(hub, timeout=15.0):
     return idle_in_slow, early_updates, done.is_set()
 
 
+def end_update(hub):
+    """An accepted apply leaves its flag and state in the daemon's /tmp (hub.tmp_dir), and the next
+    apply gets "already running" (the test build never runs update.sh, which removes them): end it"""
+    for name in ("hub_updating.flag", "hub_update.state"):
+        if os.path.exists(hub.tmp_path(name)):
+            os.unlink(hub.tmp_path(name))
+
+
 def ws_until(ws, pred, seconds):
     deadline = time.time() + seconds
     while time.time() < deadline:
@@ -168,9 +176,11 @@ def main():
 
             print("[-] after the switch")
             check(wait_idle(hub) is not None, "idle")
+            end_update(hub)  # the poller above can have started one in the gap after the power off
             st, r = hub.http_post("/api/update-apply", {})
             check(st == 200 and isinstance(r, dict) and r.get("status") == "applying", "update starts once idle",
                   "%s %s" % (st, r))
+            end_update(hub)
             ws.send_json({"action": "update_apply", "msgId": 52})
             ack = ws_until(ws, lambda m: m.get("msgId") == 52, 3)
             check(ack is not None and ack.get("ok") is True, "command channel update_apply once idle", str(ack))
