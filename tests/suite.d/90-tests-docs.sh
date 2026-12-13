@@ -21,6 +21,8 @@ python3 "$SCRIPT_DIR/test_gitignore_rules.py"
 # daemon writes the ports the kernel chose to --port-file; tests/run_tests.sh stops when the host
 # daemon does not compile
 python3 "$SCRIPT_DIR/test_harness_guards.py"
+# No test uses a fixed port: tests that run at the same time must not collide
+python3 "$SCRIPT_DIR/test_no_fixed_ports.py"
 python3 "$SCRIPT_DIR/test_run_tests_script.py"
 
 # Bluetooth reconnect trigger of hw_action.c on the daemon (was a copy of the function in a C test)
