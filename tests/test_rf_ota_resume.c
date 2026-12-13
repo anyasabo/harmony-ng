@@ -9,6 +9,10 @@
 #include <pthread.h>
 #include <signal.h>
 #include <sys/resource.h>
+#include <sys/stat.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <stdarg.h>
 
 #include "remote/remote_state.h"
 #include "remote/remote_rf_ota.h"
@@ -75,6 +79,266 @@ static rf_frame_t s_last_sent_ack;
 int rf_send_frame(rf_frame_t *f) {
     if (f) memcpy(&s_last_sent_ack, f, sizeof(s_last_sent_ack));
     return 0;
+}
+
+/* link() fails while s_fail_link is set (built with -Wl,--wrap=link): a file system without hard
+ * links, where ota_replace_file() copies the backup instead */
+static int s_fail_link;
+int __real_link(const char *oldpath, const char *newpath);
+int __wrap_link(const char *oldpath, const char *newpath) {
+    if (s_fail_link) {
+        errno = EPERM;
+        return -1;
+    }
+    return __real_link(oldpath, newpath);
+}
+
+static void put_file(const char *path, const void *data, size_t len, mode_t mode) {
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, mode);
+    assert(fd >= 0);
+    assert(write(fd, data, len) == (ssize_t)len);
+    assert(close(fd) == 0);
+}
+
+static void put_text(const char *path, const char *text) {
+    put_file(path, text, strlen(text), 0644);
+}
+
+/* 1 when path holds exactly len bytes of data */
+static int file_is(const char *path, const void *data, size_t len) {
+    static uint8_t buf[8192];
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    size_t n = fread(buf, 1, sizeof(buf), f);
+    fclose(f);
+    return n == len && memcmp(buf, data, len) == 0;
+}
+
+static int text_is(const char *path, const char *text) {
+    return file_is(path, text, strlen(text));
+}
+
+static int is_dir(const char *path) {
+    struct stat st;
+    return lstat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+static int gone(const char *path) {
+    struct stat st;
+    return lstat(path, &st) != 0 && errno == ENOENT;
+}
+
+/* Runs a fixture command of the test (tar, gzip) */
+static void sh(const char *fmt, ...) {
+    char cmd[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(cmd, sizeof(cmd), fmt, ap);
+    va_end(ap);
+    if (system(cmd) != 0) {
+        printf("[-] fixture command failed: %s\n", cmd);
+        exit(1);
+    }
+}
+
+/* An ELF header and some bytes: what the installer takes for a binary */
+static const uint8_t k_fake_elf[] = { 0x7F, 'E', 'L', 'F', 1, 1, 1, 0, 'r', 'e', 'm', 'o', 't', 'e', '_', 'u', 'i' };
+
+/* Sends a whole image as stop-and-wait chunks, then OTA_END with its SHA-256 digest (or a wrong
+ * one) and returns the status of the OTA_END ACK */
+static uint8_t send_image(const uint8_t *data, size_t len, bool good_digest) {
+    uint16_t chunks = (uint16_t)((len + RF_OTA_CHUNK_BYTES - 1) / RF_OTA_CHUNK_BYTES);
+    uint32_t crc = rf_crc32(data, len);
+    rf_frame_t f;
+    memset(&f, 0, sizeof(f));
+    f.msg_type = RF_MSG_OTA_START;
+    f.seq = 1;
+    for (int i = 0; i < 4; i++) f.payload[i] = (uint8_t)(len >> (8 * i));
+    f.payload[4] = (uint8_t)(chunks & 0xFF);
+    f.payload[5] = (uint8_t)(chunks >> 8);
+    for (int i = 0; i < 4; i++) f.payload[6 + i] = (uint8_t)(crc >> (8 * i));
+    assert(handle_ota_frame(&f) && g_is_ota_updating);
+    for (uint16_t c = 0; c < chunks; c++) {
+        size_t off = (size_t)c * RF_OTA_CHUNK_BYTES;
+        size_t n = len - off < RF_OTA_CHUNK_BYTES ? len - off : RF_OTA_CHUNK_BYTES;
+        memset(&f, 0, sizeof(f));
+        f.msg_type = RF_MSG_OTA_CHUNK;
+        f.flags = RF_FLAG_ACK_REQ;
+        f.seq = (uint8_t)(c & 0x0F);
+        f.payload[0] = (uint8_t)(c & 0xFF);
+        f.payload[1] = (uint8_t)(c >> 8);
+        f.payload[2] = (uint8_t)n;
+        memcpy(&f.payload[3], data + off, n);
+        assert(handle_ota_frame(&f));
+    }
+    uint8_t digest[32];
+    sha256_hash(data, len, digest);
+    if (!good_digest) digest[0] ^= 0xFF;
+    memset(&f, 0, sizeof(f));
+    f.msg_type = RF_MSG_OTA_END;
+    f.seq = 2;
+    f.payload[0] = 0x01; /* SHA-256 digest follows (its first 20 bytes) */
+    memcpy(&f.payload[1], digest, 20);
+    assert(handle_ota_frame(&f));
+    assert(s_last_sent_ack.msg_type == RF_MSG_ACK);
+    return s_last_sent_ack.payload[1];
+}
+
+/* Step 10: the backup of a replaced file is a copy when link() fails */
+static void test_backup_without_link(void) {
+    char dir[] = "/tmp/remote_ota_nolink_XXXXXX";
+    assert(mkdtemp(dir) != NULL);
+    char cur[128], neu[128], bak[128];
+    snprintf(cur, sizeof(cur), "%s/init.sh", dir);
+    snprintf(neu, sizeof(neu), "%s/init.sh.new", dir);
+    snprintf(bak, sizeof(bak), "%s/init.sh.bak", dir);
+    put_text(cur, "old init");
+    put_text(bak, "older init");
+    put_text(neu, "new init");
+    s_fail_link = 1;
+    assert(ota_replace_file(neu, cur, bak) == 0);
+    s_fail_link = 0;
+    assert(text_is(cur, "new init"));
+    assert(text_is(bak, "old init"));
+    assert(gone(neu));
+    unlink(cur); unlink(bak); rmdir(dir);
+    printf("[+] Step 10 passed: without hard links the backup is a copy of the replaced file\n");
+}
+
+/* Step 11: a tar.gz package, a gzip binary and a plain binary are told apart and unpacked */
+static void test_unpack_image(void) {
+    char root[] = "/tmp/remote_ota_unpack_XXXXXX";
+    assert(mkdtemp(root) != NULL);
+    char src[160], pkg[160], img[160], bin_new[160], path[256], bin_path[128];
+    snprintf(src, sizeof(src), "%s/src", root);
+    snprintf(pkg, sizeof(pkg), "%s/pkg", root);
+    snprintf(img, sizeof(img), "%s/image.gz", root);
+    snprintf(bin_new, sizeof(bin_new), "%s/remote_ui.new", root);
+    struct stat st;
+
+    /* a package with remote_ui at its top: unpacked into an emptied pkg */
+    sh("mkdir -p '%s/themes/dark' '%s'", src, pkg);
+    snprintf(path, sizeof(path), "%s/remote_ui", src); put_file(path, k_fake_elf, sizeof(k_fake_elf), 0755);
+    snprintf(path, sizeof(path), "%s/init.sh", src); put_text(path, "#!/bin/sh\n");
+    snprintf(path, sizeof(path), "%s/themes/dark/theme.json", src); put_text(path, "{}");
+    snprintf(path, sizeof(path), "%s/stale", pkg); put_text(path, "from an earlier update");
+    sh("tar -czf '%s' -C '%s' .", img, src);
+    assert(ota_unpack_image(img, pkg, bin_new, bin_path, sizeof(bin_path)) == 1);
+    snprintf(path, sizeof(path), "%s/remote_ui", pkg);
+    assert(strcmp(bin_path, path) == 0);
+    assert(file_is(bin_path, k_fake_elf, sizeof(k_fake_elf)));
+    snprintf(path, sizeof(path), "%s/themes/dark/theme.json", pkg); assert(text_is(path, "{}"));
+    snprintf(path, sizeof(path), "%s/stale", pkg); assert(gone(path));
+    assert(gone(bin_new));
+
+    /* a package with bin/remote_ui */
+    sh("rm -rf '%s' && mkdir -p '%s/bin'", src, src);
+    snprintf(path, sizeof(path), "%s/bin/remote_ui", src); put_file(path, k_fake_elf, sizeof(k_fake_elf), 0755);
+    sh("tar -czf '%s' -C '%s' .", img, src);
+    assert(ota_unpack_image(img, pkg, bin_new, bin_path, sizeof(bin_path)) == 1);
+    snprintf(path, sizeof(path), "%s/bin/remote_ui", pkg);
+    assert(strcmp(bin_path, path) == 0);
+    snprintf(path, sizeof(path), "%s/remote_ui", pkg); assert(gone(path));
+
+    /* a tar.gz without remote_ui is no package: the decompressed tar goes to bin_new (and fails the
+     * caller's ELF check) */
+    sh("rm -rf '%s' && mkdir -p '%s'", src, src);
+    snprintf(path, sizeof(path), "%s/init.sh", src); put_text(path, "#!/bin/sh\n");
+    sh("tar -czf '%s' -C '%s' .", img, src);
+    assert(ota_unpack_image(img, pkg, bin_new, bin_path, sizeof(bin_path)) == 0);
+    assert(strcmp(bin_path, bin_new) == 0);
+    assert(stat(bin_new, &st) == 0 && st.st_size > 0);
+
+    /* a gzip binary: decompressed to bin_new, executable */
+    snprintf(path, sizeof(path), "%s/plain_elf", root);
+    put_file(path, k_fake_elf, sizeof(k_fake_elf), 0644);
+    sh("gzip -c '%s' > '%s'", path, img);
+    unlink(bin_new);
+    assert(ota_unpack_image(img, pkg, bin_new, bin_path, sizeof(bin_path)) == 0);
+    assert(strcmp(bin_path, bin_new) == 0);
+    assert(file_is(bin_new, k_fake_elf, sizeof(k_fake_elf)));
+    assert(stat(bin_new, &st) == 0 && (st.st_mode & 0111) == 0111);
+
+    /* a binary that is not compressed: copied to bin_new as it is, executable */
+    put_file(img, k_fake_elf, sizeof(k_fake_elf), 0644);
+    unlink(bin_new);
+    assert(ota_unpack_image(img, pkg, bin_new, bin_path, sizeof(bin_path)) == 0);
+    assert(file_is(bin_new, k_fake_elf, sizeof(k_fake_elf)));
+    assert(stat(bin_new, &st) == 0 && (st.st_mode & 0111) == 0111);
+
+    sh("rm -rf '%s'", root);
+    printf("[+] Step 11 passed: package, gzip binary and plain binary unpacked as before\n");
+}
+
+/* Step 12: the themes of a package replace the installed ones of the same name, other themes stay */
+static void test_install_themes(void) {
+    char root[] = "/tmp/remote_ota_themes_XXXXXX";
+    assert(mkdtemp(root) != NULL);
+    char pkg[160], themes[160], other[160], path[256];
+    snprintf(pkg, sizeof(pkg), "%s/pkg_themes", root);
+    snprintf(themes, sizeof(themes), "%s/themes", root);
+    snprintf(other, sizeof(other), "%s/elsewhere", root);
+    sh("mkdir -p '%s/dark/icons' '%s/light' '%s/dark/old_icons' '%s/custom' '%s'", pkg, pkg, themes, themes, other);
+    snprintf(path, sizeof(path), "%s/dark/theme.json", pkg); put_text(path, "new dark");
+    snprintf(path, sizeof(path), "%s/dark/icons/a.png", pkg); put_text(path, "new icon");
+    snprintf(path, sizeof(path), "%s/light/theme.json", pkg); put_text(path, "new light");
+    snprintf(path, sizeof(path), "%s/README", pkg); put_text(path, "not a theme");
+    snprintf(path, sizeof(path), "%s/dark/theme.json", themes); put_text(path, "old dark");
+    snprintf(path, sizeof(path), "%s/dark/old_icons/b.png", themes); put_text(path, "old icon");
+    snprintf(path, sizeof(path), "%s/custom/theme.json", themes); put_text(path, "user theme");
+    /* stray files of older builds at the top of the themes folder, a hidden file, a link */
+    snprintf(path, sizeof(path), "%s/theme.json", themes); put_text(path, "stray");
+    snprintf(path, sizeof(path), "%s/.hidden", themes); put_text(path, "hidden");
+    snprintf(path, sizeof(path), "%s/keep", other); put_text(path, "kept");
+    snprintf(path, sizeof(path), "%s/linked", themes); assert(symlink(other, path) == 0);
+
+    ota_install_themes(pkg, themes);
+    snprintf(path, sizeof(path), "%s/dark/theme.json", themes); assert(text_is(path, "new dark"));
+    snprintf(path, sizeof(path), "%s/dark/icons/a.png", themes); assert(text_is(path, "new icon"));
+    snprintf(path, sizeof(path), "%s/dark/old_icons", themes); assert(gone(path)); /* replaced, not merged */
+    snprintf(path, sizeof(path), "%s/light/theme.json", themes); assert(text_is(path, "new light"));
+    snprintf(path, sizeof(path), "%s/custom/theme.json", themes); assert(text_is(path, "user theme"));
+    snprintf(path, sizeof(path), "%s/README", themes); assert(gone(path));
+    snprintf(path, sizeof(path), "%s/theme.json", themes); assert(gone(path));
+    snprintf(path, sizeof(path), "%s/.hidden", themes); assert(text_is(path, "hidden")); /* not in the * glob */
+    snprintf(path, sizeof(path), "%s/linked", themes); assert(gone(path)); /* the link, not its folder */
+    snprintf(path, sizeof(path), "%s/keep", other); assert(text_is(path, "kept"));
+    snprintf(path, sizeof(path), "%s/dark/theme.json", pkg); assert(text_is(path, "new dark"));
+
+    /* no themes folder yet: it is made */
+    sh("rm -rf '%s'", themes);
+    ota_install_themes(pkg, themes);
+    assert(is_dir(themes));
+    snprintf(path, sizeof(path), "%s/light/theme.json", themes); assert(text_is(path, "new light"));
+
+    /* a package without themes: only the stray top-level files go */
+    snprintf(path, sizeof(path), "%s/theme.json", themes); put_text(path, "stray");
+    snprintf(path, sizeof(path), "%s/no_such_dir", root);
+    ota_install_themes(path, themes);
+    snprintf(path, sizeof(path), "%s/theme.json", themes); assert(gone(path));
+    snprintf(path, sizeof(path), "%s/dark/theme.json", themes); assert(text_is(path, "new dark"));
+
+    sh("rm -rf '%s'", root);
+    printf("[+] Step 12 passed: package themes replace the installed ones of the same name, others stay\n");
+}
+
+/* Step 13: an image that fails its checks leaves no files of the update behind */
+static void test_failed_image_cleanup(void) {
+    static const char *const k_left[] = { "/tmp/remote_ui.ota.gz", "/tmp/remote_ui.ota.meta", "/tmp/remote_ota_pkg", NULL };
+    uint8_t img[300];
+    for (size_t i = 0; i < sizeof(img); i++) img[i] = (uint8_t)(i * 7 + 3);
+
+    /* wrong digest: status 0x06, the image, its checkpoint and an old package folder removed */
+    sh("mkdir -p /tmp/remote_ota_pkg && touch /tmp/remote_ota_pkg/stale");
+    assert(send_image(img, sizeof(img), false) == 0x06);
+    assert(!g_is_ota_updating);
+    for (int i = 0; k_left[i]; i++) assert(gone(k_left[i]));
+
+    /* right digest but no binary in it: status 0x05, the same files removed */
+    assert(send_image(img, sizeof(img), true) == 0x05);
+    assert(!g_is_ota_updating);
+    for (int i = 0; k_left[i]; i++) assert(gone(k_left[i]));
+    printf("[+] Step 13 passed: an image that fails its checks is removed with its checkpoint and package folder\n");
 }
 
 int main(void) {
@@ -386,6 +650,11 @@ int main(void) {
         unlink(lnk); rmdir(lnk_dir); unlink(cur); unlink(bak); rmdir(dir);
         printf("[+] Step 9 passed: an update installed while the backup runs keeps the backup\n");
     }
+
+    test_backup_without_link();
+    test_unpack_image();
+    test_install_themes();
+    test_failed_image_cleanup();
 
     /* Clean up */
     unlink("/tmp/remote_ui.ota.gz");

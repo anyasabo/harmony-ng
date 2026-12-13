@@ -443,6 +443,51 @@ int ota_commit_files(const ota_file_t *files, int n) {
     return 0;
 }
 
+int ota_unpack_image(const char *image, const char *pkg_dir, const char *bin_new, char *bin_path, size_t bin_path_sz) {
+    char cmd[1024];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s' && mkdir -p '%s'", pkg_dir, pkg_dir);
+    system(cmd);
+    snprintf(cmd, sizeof(cmd), "tar -xzf '%s' -C '%s' 2>/dev/null || "
+                               "/data/busybox tar -xzf '%s' -C '%s' 2>/dev/null || "
+                               "/bin/busybox tar -xzf '%s' -C '%s' 2>/dev/null",
+             image, pkg_dir, image, pkg_dir, image, pkg_dir);
+    int tar_rc = system(cmd);
+
+    bool is_pkg = false;
+    if (tar_rc == 0) {
+        static const char *const k_pkg_bins[] = { "remote_ui", "bin/remote_ui", NULL };
+        char cand[OTA_PATH_MAX];
+        for (int bi = 0; k_pkg_bins[bi]; bi++) {
+            snprintf(cand, sizeof(cand), "%s/%s", pkg_dir, k_pkg_bins[bi]);
+            if (access(cand, F_OK) == 0) {
+                snprintf(bin_path, bin_path_sz, "%s", cand);
+                is_pkg = true;
+                break;
+            }
+        }
+    }
+
+    if (!is_pkg) {
+        snprintf(cmd, sizeof(cmd), "gzip -d -c '%s' > '%s' 2>/dev/null || cat '%s' > '%s'", image, bin_new, image, bin_new);
+        system(cmd);
+        snprintf(bin_path, bin_path_sz, "%s", bin_new);
+    }
+    snprintf(cmd, sizeof(cmd), "chmod +x '%s'/* '%s' 2>/dev/null || true", pkg_dir, bin_new);
+    system(cmd);
+    return is_pkg ? 1 : 0;
+}
+
+void ota_install_themes(const char *pkg_themes, const char *themes_dir) {
+    /* Built-in themes replace their older versions; other themes stay.
+       No basename: the stock BusyBox has none, and an empty name made
+       older builds wipe /data/themes and leave the last theme's files
+       at its top level; those stray files are removed here. */
+    char cmd[1024];
+    snprintf(cmd, sizeof(cmd), "mkdir -p '%s' && rm -f '%s'/* 2>/dev/null; for t in '%s'/*; do [ -d \"$t\" ] && rm -rf \"%s/${t##*/}\" && cp -r \"$t\" '%s'/; done 2>/dev/null || true",
+             themes_dir, themes_dir, pkg_themes, themes_dir, themes_dir);
+    system(cmd);
+}
+
 static void ota_install_failed(uint8_t seq) {
     printf("[-] OTA install failed: the current binary is kept\n");
     system("rm -rf /tmp/remote_ota_pkg /data/remote_ui.new /tmp/remote_ui.ota.gz 2>/dev/null || true");
@@ -688,31 +733,9 @@ bool handle_ota_frame(const rf_frame_t *f) {
 
             unlink("/tmp/remote_ui.ota.meta");
 
-            system("rm -rf /tmp/remote_ota_pkg && mkdir -p /tmp/remote_ota_pkg");
-            int tar_rc = system("tar -xzf /tmp/remote_ui.ota.gz -C /tmp/remote_ota_pkg 2>/dev/null || "
-                                "/data/busybox tar -xzf /tmp/remote_ui.ota.gz -C /tmp/remote_ota_pkg 2>/dev/null || "
-                                "/bin/busybox tar -xzf /tmp/remote_ui.ota.gz -C /tmp/remote_ota_pkg 2>/dev/null");
-
-            bool is_pkg = false;
             char bin_path[128] = {0};
-
-            if (tar_rc == 0) {
-                static const char *const k_pkg_bins[] = {
-                    "/tmp/remote_ota_pkg/remote_ui", "/tmp/remote_ota_pkg/bin/remote_ui", NULL };
-                for (int bi = 0; k_pkg_bins[bi]; bi++) {
-                    if (access(k_pkg_bins[bi], F_OK) == 0) {
-                        snprintf(bin_path, sizeof(bin_path), "%s", k_pkg_bins[bi]);
-                        is_pkg = true;
-                        break;
-                    }
-                }
-            }
-
-            if (!is_pkg) {
-                system("gzip -d -c /tmp/remote_ui.ota.gz > /data/remote_ui.new 2>/dev/null || cat /tmp/remote_ui.ota.gz > /data/remote_ui.new");
-                strcpy(bin_path, "/data/remote_ui.new");
-            }
-            system("chmod +x /tmp/remote_ota_pkg/* /data/remote_ui.new 2>/dev/null || true");
+            bool is_pkg = ota_unpack_image("/tmp/remote_ui.ota.gz", "/tmp/remote_ota_pkg", "/data/remote_ui.new",
+                                           bin_path, sizeof(bin_path)) == 1;
 
             bool valid_elf = false;
             FILE *felf = fopen(bin_path, "rb");
@@ -753,11 +776,7 @@ bool handle_ota_frame(const rf_frame_t *f) {
                 printf("[+] ELF header verified! Replacing binary and installing scripts...\n");
 
                 if (is_pkg) {
-                    /* Built-in themes replace their older versions; other themes stay.
-                       No basename: the stock BusyBox has none, and an empty name made
-                       older builds wipe /data/themes and leave the last theme's files
-                       at its top level; those stray files are removed here. */
-                    system("mkdir -p /data/themes && rm -f /data/themes/* 2>/dev/null; for t in /tmp/remote_ota_pkg/themes/*; do [ -d \"$t\" ] && rm -rf \"/data/themes/${t##*/}\" && cp -r \"$t\" /data/themes/; done 2>/dev/null || true");
+                    ota_install_themes("/tmp/remote_ota_pkg/themes", "/data/themes");
                 }
                 /* One rename per file, the previous version kept as <target>.bak. A script that
                  * is running (init.sh) keeps reading its old copy. */

@@ -42,6 +42,13 @@ typedef struct {
 int ota_package_files(const char *pkg_dir, const char *data_dir, const char *initd_dir, ota_file_t *files, int max);
 int ota_stage_files(const ota_file_t *files, int n, uint64_t free_margin);
 int ota_commit_files(const ota_file_t *files, int n);
+/* Unpacks the received image. A tar.gz package is unpacked into pkg_dir (made empty first) and
+ * bin_path gets its remote_ui: returns 1. Any other image is written to bin_new, decompressed
+ * when it is gzip, and bin_path gets bin_new: returns 0. The caller checks the ELF header. */
+int ota_unpack_image(const char *image, const char *pkg_dir, const char *bin_new, char *bin_path, size_t bin_path_sz);
+/* The themes of a package (folders in pkg_themes) replace the folders of the same name in
+ * themes_dir; other themes stay. Files at the top of themes_dir are removed. */
+void ota_install_themes(const char *pkg_themes, const char *themes_dir);
 
 #ifdef __cplusplus
 }
