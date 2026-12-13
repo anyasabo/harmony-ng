@@ -20,7 +20,9 @@
  *     no answer is "timeout", one the Hub cancelled or a link it closed itself (disconnect_host,
  *     pairing mode) is "hub", another failure "failed", each with the time; a connected host
  *     shows none */
+#define TEST_DIR "." /* relative to the test folder: see test_enter_tmpdir() in test_tmpdir.h */
 #include "bt_fake_btstack.h"
+#include "test_tmpdir.h"
 
 /* ---- the code ---- */
 #include "../payload/source/hub_btstack/bt_state.c"
@@ -518,7 +520,11 @@ static void test_live_keyboard(void) {
 }
 
 int main(void) {
-    if (system("rm -rf " TEST_DIR " && mkdir -p " TEST_DIR) != 0) return 1;
+    char dir[256];
+    if (test_enter_tmpdir(dir, sizeof(dir), "bt_hub_btstack") != 0) {
+        perror("test folder");
+        return 1;
+    }
     if (mkfifo(BTHID_FIFO, 0600) != 0) {
         perror("mkfifo");
         return 1;
@@ -533,7 +539,10 @@ int main(void) {
     test_link_ends();
     test_live_keyboard();
     if (g_bthid_fifo_fd >= 0) close(g_bthid_fifo_fd);
-    if (system("rm -rf " TEST_DIR) != 0) return 1;
+    if (test_leave_tmpdir(dir) != 0) {
+        perror(dir);
+        return 1;
+    }
     if (s_fail) return 1;
     printf("[+] test_bt_hub_btstack: hub_btstack command lines, hosts, wake key, releases and files\n");
     return 0;

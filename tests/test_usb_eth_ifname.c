@@ -4,9 +4,11 @@
  * text names no bus. A USB adapter left as eth0 (plugged in again with its driver loaded) is
  * taken; an onboard eth0 (no bInterfaceClass) is not; an eth2 wins over a USB eth0.
  *
- * Build: gcc -DNET_SYSFS='"<dir>/class/net"' -Ipayload/source tests/test_usb_eth_ifname.c
+ * Build: gcc -DNET_SYSFS='"class/net"' -Ipayload/source tests/test_usb_eth_ifname.c
  *        payload/source/hub_network_util.c payload/source/wifi_config.c payload/source/cJSON.c -ldl -lm
+ * NET_SYSFS is relative to the test folder: see test_enter_tmpdir() in test_tmpdir.h.
  */
+#include "test_tmpdir.h"
 #include "hub_network_util.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,9 +24,22 @@ char *read_file_text_alloc(const char *p, size_t m, size_t *l) { (void)p; (void)
 static int failures;
 #define CHECK(c, m) do { if (!(c)) { failures++; fprintf(stderr, "  FAIL %s\n", m); } else fprintf(stderr, "  PASS %s\n", m); } while (0)
 
-/* a shell command on the tree; $N is the class/net folder */
-static void sh(const char *cmd) {
-    if (system(cmd) != 0) { fprintf(stderr, "setup failed: %s\n", cmd); exit(1); }
+/* a step of the tree setup: stop the test when it fails */
+static void step(int rc, const char *what) {
+    if (rc != 0) { perror(what); exit(1); }
+}
+
+static void put(const char *path, const char *text) {
+    FILE *f = fopen(path, "w");
+    step(f ? 0 : -1, path);
+    fputs(text, f);
+    step(fclose(f), path);
+}
+
+/* class/net/eth0, a link to the network folder of a device */
+static void link_eth0(const char *target) {
+    step(unlink(NET_SYSFS "/eth0") != 0 && errno != ENOENT, NET_SYSFS "/eth0");
+    step(symlink(target, NET_SYSFS "/eth0"), NET_SYSFS "/eth0");
 }
 
 static const char *found(void) {
@@ -36,28 +51,31 @@ static const char *found(void) {
 }
 
 int main(void) {
-    setenv("N", NET_SYSFS, 1);   /* <base>/class/net */
-    /* <base>/devices as sysfs has it: class/net/eth0 is itself a link into the device tree, and
-     * its "device" link is relative to that folder (no "usb" in its text) */
-    sh("rm -rf $N/../../devices $N && mkdir -p $N "
-       "$N/../../devices/usb1/1-1/1-1:1.0/net/eth0 $N/../../devices/platform/19000000.eth/net/eth0 && "
-       "echo ff > $N/../../devices/usb1/1-1/1-1:1.0/bInterfaceClass && "
-       "ln -s ../../../1-1:1.0 $N/../../devices/usb1/1-1/1-1:1.0/net/eth0/device && "
-       "ln -s ../../../19000000.eth $N/../../devices/platform/19000000.eth/net/eth0/device");
+    char dir[256];
+    step(test_enter_tmpdir(dir, sizeof(dir), "usb_eth_ifname"), "test folder");
+    /* devices as sysfs has it: class/net/eth0 is itself a link into the device tree, and its
+     * "device" link is relative to that folder (no "usb" in its text) */
+    step(test_mkdirs(NET_SYSFS, 0755), NET_SYSFS);
+    step(test_mkdirs("devices/usb1/1-1/1-1:1.0/net/eth0", 0755), "usb device");
+    step(test_mkdirs("devices/platform/19000000.eth/net/eth0", 0755), "platform device");
+    put("devices/usb1/1-1/1-1:1.0/bInterfaceClass", "ff\n");
+    step(symlink("../../../1-1:1.0", "devices/usb1/1-1/1-1:1.0/net/eth0/device"), "usb device link");
+    step(symlink("../../../19000000.eth", "devices/platform/19000000.eth/net/eth0/device"), "platform device link");
 
     /* eth0 on the USB adapter */
-    sh("ln -s ../../devices/usb1/1-1/1-1:1.0/net/eth0 $N/eth0");
+    link_eth0("../../devices/usb1/1-1/1-1:1.0/net/eth0");
     CHECK(strcmp(found(), "eth0") == 0, "a USB adapter left as eth0 is found");
 
     /* an onboard eth0 is not a USB adapter */
-    sh("rm -f $N/eth0 && ln -s ../../devices/platform/19000000.eth/net/eth0 $N/eth0");
+    link_eth0("../../devices/platform/19000000.eth/net/eth0");
     CHECK(strcmp(found(), "") == 0, "an onboard eth0 is not taken");
 
     /* a renamed adapter wins over a USB eth0 */
-    sh("rm -f $N/eth0 && ln -s ../../devices/usb1/1-1/1-1:1.0/net/eth0 $N/eth0 && mkdir -p $N/eth2");
+    link_eth0("../../devices/usb1/1-1/1-1:1.0/net/eth0");
+    step(test_mkdirs(NET_SYSFS "/eth2", 0755), NET_SYSFS "/eth2");
     CHECK(strcmp(found(), "eth2") == 0, "eth2 before a USB eth0");
 
-    sh("rm -rf $N/../../devices $N");
+    CHECK(test_leave_tmpdir(dir) == 0, "test folder removed");
     if (failures) { fprintf(stderr, "[-] test_usb_eth_ifname: %d failed\n", failures); return 1; }
     fprintf(stderr, "[+] test_usb_eth_ifname: all passed\n");
     return 0;

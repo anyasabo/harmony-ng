@@ -5,9 +5,10 @@
  *     start of hub_btstack drops), 0 and the command delivered when one listens
  *   - hub_send_btstack_cmd(): the same socket, else the command file
  *   - dry run: printed, nothing sent */
-#define TEST_DIR "/tmp/hng_bt_cmd_send_test"
-#define HUB_BTSTACK_SOCK TEST_DIR "/hub_btstack.sock"
-#define HUB_BTSTACK_CMD_FILE TEST_DIR "/hub_btstack_cmd"
+#include "test_tmpdir.h"
+/* relative to the test folder: see test_enter_tmpdir() in test_tmpdir.h */
+#define HUB_BTSTACK_SOCK "hub_btstack.sock"
+#define HUB_BTSTACK_CMD_FILE "hub_btstack_cmd"
 #include <stdlib.h>
 #include <sys/stat.h>
 #include "bt_common.h"
@@ -41,7 +42,11 @@ static int file_has(const char *text) {
 }
 
 int main(void) {
-    if (system("rm -rf " TEST_DIR " && mkdir -p " TEST_DIR) != 0) return 1;
+    char dir[256];
+    if (test_enter_tmpdir(dir, sizeof(dir), "bt_cmd_send") != 0) {
+        perror("test folder");
+        return 1;
+    }
 
     printf("[-] no hub_btstack listening\n");
     CHECK(hub_send_btstack_cmd_live("host_forget 00:11:22:33:44:01\n") == -1, "the live send fails");
@@ -69,7 +74,10 @@ int main(void) {
     CHECK(hub_send_btstack_cmd_live("") == -1, "an empty command is refused");
     CHECK(hub_btstack_cmd_dry("") == 1 && hub_btstack_cmd_dry(NULL) == 1, "the dry-run printer takes an empty or missing command (it read before the string)");
 
-    if (system("rm -rf " TEST_DIR) != 0) return 1;
+    if (test_leave_tmpdir(dir) != 0) {
+        perror(dir);
+        return 1;
+    }
     if (s_fail) return 1;
     printf("[+] test_bt_cmd_send: commands reach hub_btstack, or the caller knows they did not\n");
     return 0;

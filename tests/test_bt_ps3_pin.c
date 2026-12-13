@@ -12,9 +12,10 @@
  *     PIN commands; the status file's profile and pin fields
  *   - the HCI side (bt_pin_hci.c): what the controller is told for each PIN request, a typed code,
  *     a cancel, the timeout and the end of pairing mode, on the test's own clock */
-#define TEST_DIR "/tmp/hng_bt_ps3_pin_test"
+#define TEST_DIR "." /* relative to the test folder: see test_enter_tmpdir() in test_tmpdir.h */
 #define BT_FAKE_PIN_HCI
 #include "bt_fake_btstack.h"
+#include "test_tmpdir.h"
 
 #include "../payload/source/hub_btstack/bt_state.c"
 #include "../payload/source/hub_btstack/bt_paths.c"
@@ -710,7 +711,11 @@ static void test_pages(void) {
 }
 
 int main(void) {
-    if (system("rm -rf " TEST_DIR " && mkdir -p " TEST_DIR) != 0) return 1;
+    char dir[256];
+    if (test_enter_tmpdir(dir, sizeof(dir), "bt_ps3_pin") != 0) {
+        perror("test folder");
+        return 1;
+    }
     if (mkfifo(BTHID_FIFO, 0600) != 0) {
         perror("mkfifo");
         return 1;
@@ -723,7 +728,10 @@ int main(void) {
     test_glue();
     test_limit();
     if (g_bthid_fifo_fd >= 0) close(g_bthid_fifo_fd);
-    if (system("rm -rf " TEST_DIR) != 0) return 1;
+    if (test_leave_tmpdir(dir) != 0) {
+        perror(dir);
+        return 1;
+    }
     if (s_fail) return 1;
     printf("[+] test_bt_ps3_pin: PIN pairing, BD Remote reports, PS3 hosts and the profile file\n");
     return 0;
