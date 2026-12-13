@@ -2,15 +2,20 @@
 """
 Guards of tests/hub_harness.py.
 
- 1  HubHarness.start() refuses a port another process already answers on. Before, the new
-    daemon failed to bind and exited, the other process answered GET /health, and the test ran
-    against the wrong daemon (wrong configuration, wrong mock root) without noticing.
+ 1  HubHarness.start() refuses a port (port= given) another process already answers on. Before,
+    the new daemon failed to bind and exited, the other process answered GET /health, and the
+    test ran against the wrong daemon (wrong configuration, wrong mock root) without noticing.
+    The default port 0 (the kernel chooses) cannot collide.
  2  build_hub_daemon_test() rebuilds when the compile command changed (other flags), not only
     when a source is newer: a binary left by a coverage or sanitizer build must not stand in for
     the plain one. The compiler is replaced by a stub here, so nothing is built.
+ 3  hub_daemon_test --port 0 --port-file PATH: each listening socket gets a port from the kernel,
+    and PATH names them as JSON. Two daemons that start at the same time get other ports, and
+    PATH.tmp (written first, then renamed) is not left behind.
 """
 
 import http.server
+import json
 import os
 import socketserver
 import sys
@@ -20,8 +25,8 @@ import types
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hub_harness  # noqa: E402
+from lan_guard import tcp_listen_ports_of, udp_ports_of  # noqa: E402
 
-PORT = 9265
 failed = 0
 
 
@@ -49,11 +54,10 @@ class Healthy(http.server.BaseHTTPRequestHandler):
 
 def test_port_in_use():
     print("[-] 1  a port answered by another process is refused")
-    socketserver.TCPServer.allow_reuse_address = True
-    srv = socketserver.TCPServer(("127.0.0.1", PORT), Healthy)
+    srv = socketserver.TCPServer(("127.0.0.1", 0), Healthy)
     th = threading.Thread(target=srv.serve_forever, daemon=True)
     th.start()
-    hub = hub_harness.HubHarness(port=PORT)
+    hub = hub_harness.HubHarness(port=srv.server_address[1])
     try:
         try:
             hub.start()
@@ -97,9 +101,35 @@ def test_rebuild_on_flags():
         os.rmdir(tmp)
 
 
+def test_port_file():
+    print("[-] 3  --port 0 --port-file: the kernel chooses every port, the file names them")
+    with open(os.path.join(hub_harness.SAMPLE_CONFIG, "settings.json")) as f:
+        settings = json.load(f)
+    settings["legacy_enabled"] = True  # the shim listens only while it is on
+    args = ["--legacy-port", "0", "--mdns-port", "0", "--ssdp-port", "0"]
+    with hub_harness.HubHarness(args=args, extra_config_files={"settings.json": settings}) as a, \
+            hub_harness.HubHarness(args=args, extra_config_files={"settings.json": settings}) as b:
+        for name, hub in (("first", a), ("second", b)):
+            ports = hub.ports()
+            pid = hub.proc.pid
+            check(set(ports) == {"http", "legacy", "mdns", "ssdp"} and all(p > 0 for p in ports.values()),
+                  "%s daemon: the file names http, legacy, mdns and ssdp" % name, ports)
+            check(ports.get("http") == hub.port, "%s daemon: hub.port is the http port of the file" % name,
+                  (hub.port, ports))
+            check(tcp_listen_ports_of(pid) == {ports.get("http"), ports.get("legacy")},
+                  "%s daemon: it listens on the TCP ports of the file, no other" % name,
+                  (tcp_listen_ports_of(pid), ports))
+            check({ports.get("mdns"), ports.get("ssdp")} <= udp_ports_of(pid),
+                  "%s daemon: it has the UDP ports of the file" % name, (udp_ports_of(pid), ports))
+            check(not os.path.exists(hub.port_file + ".tmp"), "%s daemon: no .tmp file left" % name)
+        pa, pb = a.ports(), b.ports()
+        check(not set(pa.values()) & set(pb.values()), "two daemons at the same time share no port", (pa, pb))
+
+
 def main():
     test_port_in_use()
     test_rebuild_on_flags()
+    test_port_file()
     if failed:
         print("[-] %d check(s) failed" % failed)
         sys.exit(1)

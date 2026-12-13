@@ -27,6 +27,7 @@
 #include "wifi_config.h"
 #include "http_util.h"
 #include "hub_log.h"
+#include "test_port_file.h"
 
 int g_log_level = LOG_LVL_DEFAULT;
 
@@ -193,6 +194,7 @@ int main(int argc, char **argv) {
     int ssdp_port = SSDP_PORT;   /* test harness: --ssdp-port N */
 #ifdef TEST_HARNESS
     const char *key_sock = NULL; /* test harness: off unless --key-socket PATH */
+    const char *port_file = NULL; /* test harness: --port-file PATH, see test_port_file.h */
 #else
     const char *key_sock = HUB_KEY_SOCK;
 #endif
@@ -211,11 +213,19 @@ int main(int argc, char **argv) {
             ssdp_port = atoi(argv[++i]);
         } else if (strcmp(argv[i], "--key-socket") == 0 && i + 1 < argc) {
             key_sock = argv[++i];
+#ifdef TEST_HARNESS
+        } else if (strcmp(argv[i], "--port-file") == 0 && i + 1 < argc) {
+            port_file = argv[++i];
+#endif
         } else if (isdigit((unsigned char)argv[i][0])) {
             port = atoi(argv[i]);
         }
     }
+#ifdef TEST_HARNESS
+    if (port < 0) port = 8089; /* 0: the kernel chooses, --port-file tells which */
+#else
     if (port <= 0) port = 8089;
+#endif
 
     signal(SIGTERM, handle_sig);
     signal(SIGINT, handle_sig);
@@ -302,6 +312,9 @@ int main(int argc, char **argv) {
         fprintf(stderr, "[-] Could not bind HTTP server on port %d: %s\n", port, strerror(errno));
         return 1;
     }
+#ifdef TEST_HARNESS
+    if (port == 0) port = test_port_of_fd(srv_fd);
+#endif
     HUB_LOG_NOTICE("HTTP & WebSocket server listening on port %d", port);
 
     /* mDNS responder (_harmony-ng._tcp), on this loop; mdns_enabled in the settings */
@@ -334,6 +347,13 @@ int main(int argc, char **argv) {
     /* SNTP network time sync: the first round starts on the first pass of the loop */
     const char *ntp_host = (settings.ntp_server[0]) ? settings.ntp_server : "pool.ntp.org";
 
+#ifdef TEST_HARNESS
+    /* --port-file: the ports of the listeners, as {"http": N, "legacy": N, "mdns": N, "ssdp": N}.
+     * Written on the first pass of the loop (every listener of the start is open, and the loop
+     * accepts), and again when a listener a setting turned on later gets its port. */
+    static const char *const port_names[] = { "http", "legacy", "mdns", "ssdp" };
+    int ports_written[4] = { -1, -1, -1, -1 };
+#endif
     while (g_running) {
         fd_set rset;
         FD_ZERO(&rset);
@@ -354,6 +374,28 @@ int main(int argc, char **argv) {
             FD_SET(ssdp_fd, &rset);
             if (ssdp_fd > max_fd) max_fd = ssdp_fd;
         }
+#ifdef TEST_HARNESS
+        if (port_file) {
+            /* a listener that a setting turned off keeps its last port in the file: it comes back
+             * on the same port */
+            int ports[4] = { test_port_of_fd(srv_fd), test_port_of_fd(hbus_fd), test_port_of_fd(mdns_fd),
+                             test_port_of_fd(ssdp_fd) };
+            int changed = 0;
+            for (int i = 0; i < 4; i++) {
+                if (ports[i] == 0) ports[i] = ports_written[i];
+                if (ports[i] != ports_written[i]) changed = 1;
+            }
+            if (changed) {
+                if (test_port_file_write(port_file, port_names, ports, 4) != 0) {
+                    /* the test cannot find this daemon without the file: stop at once, with the reason
+                     * in the log, instead of a test that waits for a port */
+                    fprintf(stderr, "[-] Could not write the port file %s: %s\n", port_file, strerror(errno));
+                    return 1;
+                }
+                memcpy(ports_written, ports, sizeof(ports));
+            }
+        }
+#endif
 
         int client_fds[WS_MAX_CLIENTS];
         int client_count = ws_get_clients(client_fds, WS_MAX_CLIENTS);

@@ -12,6 +12,7 @@
 #include "rf_push_queue.h"
 #include "atomic_file.h"
 #include "hub_log.h"
+#include "test_port_file.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -588,11 +589,28 @@ int main(int argc, char **argv) {
     query_paired_devices();
 
     /* Start local REST API thread and Hub button listener */
+    void *api_arg = NULL; /* the worker listens on RF_API_PORT */
+    int api_port = RF_API_PORT;
+#ifdef TEST_HARNESS
+    /* a test that runs this hub_rf: the API on a port the kernel chooses, written to this file
+     * (test_port_file.h), so tests that run at the same time never collide */
+    static int api_fd = -1;
+    const char *port_file = getenv("HARMONY_TEST_RF_PORT_FILE");
+    if (port_file) {
+        static const char *const names[] = { "rf_api" };
+        api_fd = rf_api_listen(0);
+        api_port = test_port_of_fd(api_fd);
+        if (api_fd < 0 || test_port_file_write(port_file, names, &api_port, 1) != 0) {
+            perror("RF API port file");
+        }
+        api_arg = &api_fd;
+    }
+#endif
     pthread_t api_th;
-    if (rf_create_thread(&api_th, 64 * 1024, api_server_worker, NULL) != 0) {
+    if (rf_create_thread(&api_th, 64 * 1024, api_server_worker, api_arg) != 0) {
         perror("pthread_create api_server_worker");
     } else {
-        printf("[+] RF API listening on http://127.0.0.1:%d/api/rf/...\n", RF_API_PORT);
+        printf("[+] RF API listening on http://127.0.0.1:%d/api/rf/...\n", api_port);
     }
 
     pthread_t btn_th;

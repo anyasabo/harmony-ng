@@ -35,6 +35,15 @@
 
 #define RF_API_PORT 8092
 
+static int rf_api_port(void) {
+#ifdef TEST_HARNESS
+    /* a fake hub_rf in host tests, on a port the kernel chose (as state_watch.c) */
+    const char *p = getenv("HARMONY_TEST_RF_PORT");
+    if (p && atoi(p) > 0) return atoi(p);
+#endif
+    return RF_API_PORT;
+}
+
 /* ------------------------------------------------------------------------------------------ */
 
 static const char *json_str(const cJSON *o, const char *k1, const char *k2, const char *k3) {
@@ -108,7 +117,8 @@ int hub_rf_request(const char *method, const char *path, const char *body) {
     struct sockaddr_in sin;
     memset(&sin, 0, sizeof(sin));
     sin.sin_family = AF_INET;
-    sin.sin_port = htons(RF_API_PORT);
+    int port = rf_api_port();
+    sin.sin_port = htons((uint16_t)port);
     sin.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (connect(s, (struct sockaddr *)&sin, sizeof(sin)) != 0) {
         close(s);
@@ -117,7 +127,7 @@ int hub_rf_request(const char *method, const char *path, const char *body) {
     char req[640];
     int blen = body ? (int)strlen(body) : 0;
     int n = snprintf(req, sizeof(req), "%s %s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nContent-Type: application/json\r\n"
-                     "Content-Length: %d\r\nConnection: close\r\n\r\n", method, path, RF_API_PORT, blen);
+                     "Content-Length: %d\r\nConnection: close\r\n\r\n", method, path, port, blen);
     if (n <= 0 || send(s, req, (size_t)n, MSG_NOSIGNAL) != n || (blen && send(s, body, (size_t)blen, MSG_NOSIGNAL) != blen)) {
         close(s);
         return -1;

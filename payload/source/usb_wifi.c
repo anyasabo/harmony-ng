@@ -39,6 +39,7 @@
 #include "usb_wifi.h"
 #include "wifi_config.h"
 #include "atomic_file.h"
+#include "test_port_file.h"
 
 #include <arpa/inet.h>
 #include <ctype.h>
@@ -708,10 +709,19 @@ static int usage(void) {
 
 int usbwifi_main(int argc, char **argv) {
     int port = USBWIFI_PORT;
+#ifdef TEST_HARNESS
+    const char *port_file = NULL; /* --port-file PATH: the port of --port 0, see test_port_file.h */
+#endif
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
             port = atoi(argv[++i]);
+#ifdef TEST_HARNESS
+            if (port < 0 || port > 65535) return usage(); /* 0: the kernel chooses */
+        } else if (strcmp(argv[i], "--port-file") == 0 && i + 1 < argc) {
+            port_file = argv[++i];
+#else
             if (port <= 0 || port > 65535) return usage();
+#endif
         } else if (strcmp(argv[i], "--verbose") == 0 || strcmp(argv[i], "-v") == 0) {
             g_verbose = 1;
         } else if (strcmp(argv[i], "--status") == 0) {
@@ -749,6 +759,15 @@ int usbwifi_main(int argc, char **argv) {
         close(ls);
         return 1;
     }
+#ifdef TEST_HARNESS
+    port = test_port_of_fd(ls);
+    if (port_file) {
+        static const char *const names[] = { "usbwifi" };
+        if (test_port_file_write(port_file, names, &port, 1) != 0) {
+            logmsg("cannot write the port file %s: %s", port_file, strerror(errno));
+        }
+    }
+#endif
     logmsg("listening on 127.0.0.1:%d for the USB Wi-Fi setup (usbhid)", port);
     write_state();
 

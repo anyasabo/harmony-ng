@@ -7,6 +7,11 @@
 extern "C" {
 #endif
 
+/* The RF API's listening socket on 127.0.0.1:port, or -1. Tests give port 0 (the kernel chooses)
+ * and read the port with getsockname(). */
+int rf_api_listen(int port);
+/* Serves the RF API until g_running ends. arg: NULL to listen on RF_API_PORT, or a pointer to a
+ * socket from rf_api_listen() */
 void *api_server_worker(void *arg);
 
 /* The first n bytes of a request in a buffer of cap bytes: 0 when its body (Content-Length) is

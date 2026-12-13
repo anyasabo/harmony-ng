@@ -14,6 +14,7 @@
 #include "harmony_version.h"
 #include "cJSON.h"
 #include "hub_log.h"
+#include "test_port_file.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -815,6 +816,11 @@ static void start(void) {
         fprintf(stderr, "[-] HBUS: could not bind port %d: %s\n", g_port, strerror(errno));
         return;
     }
+#ifdef TEST_HARNESS
+    /* --legacy-port 0: keep the port the kernel chose, so that the shim comes back on the same
+     * port when a test turns legacy_enabled off and on again */
+    if (g_port == 0) g_port = test_port_of_fd(g_listen_fd);
+#endif
     HUB_LOG_NOTICE("HBUS: Logitech protocol shim listening on port %d (no auth)", g_port);
 }
 
@@ -831,7 +837,11 @@ static void stop(void) {
 }
 
 int hbus_init(int port) {
+#ifdef TEST_HARNESS
+    g_port = port >= 0 ? port : HBUS_PORT; /* 0: the kernel chooses (test_port_file.h) */
+#else
     g_port = port > 0 ? port : HBUS_PORT;
+#endif
     for (int i = 0; i < WS_MAX_CLIENTS; i++) pending_clear(&g_pending[i]);
     hbus_remote_id();
     if (!g_have_settings) {
@@ -846,6 +856,10 @@ int hbus_init(int port) {
 
 int hbus_listen_fd(void) {
     return g_listen_fd;
+}
+
+int hbus_port(void) {
+    return g_port;
 }
 
 void hbus_apply_settings(const struct hub_settings *s) {

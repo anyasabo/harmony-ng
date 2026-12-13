@@ -837,7 +837,12 @@ int http_server_init(int port) {
     struct sockaddr_in addr;
     memset(&addr, 0, sizeof(addr));
     addr.sin_family = AF_INET;
+#ifdef TEST_HARNESS
+    /* port 0: the kernel chooses a free port (tests that run at the same time never collide) */
+    addr.sin_port = htons(port >= 0 ? port : HTTP_SERVER_PORT);
+#else
     addr.sin_port = htons(port > 0 ? port : HTTP_SERVER_PORT);
+#endif
     addr.sin_addr.s_addr = htonl(INADDR_ANY);
 
     if (bind(s, (struct sockaddr *)&addr, sizeof(addr)) != 0) {

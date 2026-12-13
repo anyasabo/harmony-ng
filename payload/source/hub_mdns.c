@@ -6,6 +6,7 @@
 #include "http_auth.h"
 #include "hub_network_util.h"
 #include "harmony_version.h"
+#include "test_port_file.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -477,7 +478,8 @@ static int open_socket(void) {
     if (fd < 0) return -1;
     fcntl(fd, F_SETFD, FD_CLOEXEC); /* a helper started with system() never reads it, so it fills up */
     int one = 1;
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    /* Port 0 (test build): SO_REUSEADDR only after the bind, see open_socket() in hub_ssdp.c */
+    if (g_port != 0) setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     struct sockaddr_in sin;
     memset(&sin, 0, sizeof(sin));
     sin.sin_family = AF_INET;
@@ -488,6 +490,12 @@ static int open_socket(void) {
         close(fd);
         return -1;
     }
+#ifdef TEST_HARNESS
+    if (g_port == 0) {
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+        g_port = test_port_of_fd(fd); /* announcements go to this port, and a restart binds it again */
+    }
+#endif
     uint8_t if_ip[4];
     memcpy(if_ip, g_info.ip, 4);
     if (MDNS_LOOPBACK_ONLY) {
@@ -549,7 +557,11 @@ static void responder_stop(int goodbye) {
 }
 
 int hub_mdns_init(int port) {
+#ifdef TEST_HARNESS
+    g_port = port >= 0 ? port : MDNS_PORT; /* 0: the kernel chooses (test_port_file.h) */
+#else
     g_port = port > 0 ? port : MDNS_PORT;
+#endif
     g_initialized = 1;
     if (MDNS_LOOPBACK_ONLY && g_port == MDNS_PORT) {
         /* test build without --mdns-port (or with 5353): off, whatever mdns_enabled says */

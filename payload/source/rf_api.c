@@ -340,10 +340,9 @@ int rf_api_body_status(const char *buf, size_t n, size_t cap) {
     return (hdr_len + (size_t)want > cap) ? 413 : 400;
 }
 
-void *api_server_worker(void *arg) {
-    (void)arg;
+int rf_api_listen(int port) {
     int srv = socket(AF_INET, SOCK_STREAM, 0);
-    if (srv < 0) return NULL;
+    if (srv < 0) return -1;
 
     fcntl(srv, F_SETFD, FD_CLOEXEC);
 
@@ -353,14 +352,20 @@ void *api_server_worker(void *arg) {
     struct sockaddr_in sin;
     memset(&sin, 0, sizeof(sin));
     sin.sin_family = AF_INET;
-    sin.sin_port = htons(RF_API_PORT);
+    sin.sin_port = htons((uint16_t)port);
     sin.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
     if (bind(srv, (struct sockaddr *)&sin, sizeof(sin)) < 0) {
         close(srv);
-        return NULL;
+        return -1;
     }
     listen(srv, 4);
+    return srv;
+}
+
+void *api_server_worker(void *arg) {
+    int srv = arg ? *(const int *)arg : rf_api_listen(RF_API_PORT);
+    if (srv < 0) return NULL;
 
     while (g_running) {
         int cli = accept(srv, NULL, NULL);

@@ -154,10 +154,14 @@ def build_mock_lib(force=False):
 class HubHarness:
     """A hub_daemon_test on its own mock root. Use as a context manager."""
 
-    def __init__(self, port=8997, hub_bin=None, env=None, args=None, config_dir=SAMPLE_CONFIG,
+    def __init__(self, port=0, hub_bin=None, env=None, args=None, config_dir=SAMPLE_CONFIG,
                  log_path=None, host="127.0.0.1", extra_config_files=None, extra_data_files=None,
                  extra_root_files=None):
+        # port 0 (the default): the kernel chooses a free port, so tests that run at the same time
+        # never collide; start() sets self.port from the daemon's --port-file. Give a port only
+        # when a test truly needs that number.
         self.port = port
+        self.requested_port = port
         # 127.0.0.2 is not trusted as loopback by http_auth, so auth tests use it
         self.host = host
         self.extra_config_files = dict(extra_config_files or {})
@@ -175,6 +179,43 @@ class HubHarness:
     @property
     def base_url(self):
         return "http://%s:%d" % (self.host, self.port)
+
+    def ports(self):
+        """The ports the daemon listens on, from its --port-file: {"http": N, "legacy": N,
+        "mdns": N, "ssdp": N} (a listener that is off at start is missing until it opens)."""
+        return read_port_file(self.port_file)
+
+    def wait_port(self, name, timeout=10.0):
+        """The port of listener name from the port file. A listener can open after the start (the
+        mDNS responder tries again every 2 s; a setting turns the shim on), so wait for it."""
+        deadline = time.time() + timeout
+        while True:
+            ports = self.ports()
+            if name in ports:
+                return ports[name]
+            if time.time() > deadline or (self.proc and self.proc.poll() is not None):
+                raise RuntimeError("hub_daemon_test has no %s listener after %.0f s (port file: %s)"
+                                   % (name, timeout, ports))
+            time.sleep(0.1)
+
+    @property
+    def legacy_port(self):
+        """The Logitech shim's port (--legacy-port 0 in args), once the shim has listened"""
+        return self.wait_port("legacy")
+
+    @property
+    def mdns_port(self):
+        """The mDNS responder's port (--mdns-port 0 in args)"""
+        return self.wait_port("mdns")
+
+    @property
+    def ssdp_port(self):
+        """The SSDP responder's port (--ssdp-port 0 in args)"""
+        return self.wait_port("ssdp")
+
+    @property
+    def port_file(self):
+        return os.path.join(self.mock_dir, "ports.json")
 
     @property
     def data_dir(self):
@@ -228,25 +269,33 @@ class HubHarness:
             out = self.log_file
         else:
             out = subprocess.DEVNULL
-        # Another daemon already on the port (a test left running, a second suite run) would
-        # answer the health check while ours failed to bind: refuse to start instead.
-        if _port_answers(self.host, self.port):
+        # A port the test gave: another daemon already on it (a test left running, a second suite
+        # run) would answer the health check while ours failed to bind, so refuse to start.
+        if self.requested_port and _port_answers(self.host, self.requested_port):
             shutil.rmtree(self.mock_dir, ignore_errors=True)
             self.mock_dir = None
-            raise RuntimeError("port %d is already in use by another process" % self.port)
-        self.proc = subprocess.Popen([self.hub_bin, "--dry-run", "--port", str(self.port)] + self.extra_args,
+            raise RuntimeError("port %d is already in use by another process" % self.requested_port)
+        self.port = self.requested_port
+        self.proc = subprocess.Popen([self.hub_bin, "--dry-run", "--port", str(self.requested_port),
+                                      "--port-file", self.port_file] + self.extra_args,
                                      env=env, stdout=out, stderr=subprocess.STDOUT)
+        # The daemon writes the port file on the first pass of its main loop, after every
+        # listener of the start is open: then wait for /health on that port.
         for _ in range(50):
             time.sleep(0.1)
             if self.proc.poll() is not None:
                 break
+            ports = read_port_file(self.port_file)
+            if "http" not in ports:
+                continue
+            self.port = ports["http"]
             st, _ = self.http_get("/health")
             if st == 200:
-                if self.proc.poll() is not None:
-                    break  # the answer came from another process
                 return
         self.stop()
-        raise RuntimeError("hub_daemon_test did not come up on port %d" % self.port)
+        raise RuntimeError("hub_daemon_test did not come up (port %s, port file %s; daemon log: %s)"
+                           % (self.port or "from the kernel", "read" if self.port else "not written",
+                              self.log_path or "none, pass log_path"))
 
     def stop(self):
         if self.proc:
@@ -274,6 +323,16 @@ class HubHarness:
 
     def ws(self, path="/ws", headers=None, timeout=5.0):
         return WsClient(self.host, self.port, path, headers=headers, timeout=timeout)
+
+
+def read_port_file(path):
+    """{name: port} from a --port-file (test_port_file.h); {} while it is not written yet. The
+    writer renames a complete file into place, so a file that exists is whole."""
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {}
 
 
 def _port_answers(host, port):

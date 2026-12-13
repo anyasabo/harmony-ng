@@ -23,6 +23,8 @@ extern "C" {
 int hbus_init(int port);
 /* The listening socket, or -1 while the shim is off */
 int hbus_listen_fd(void);
+/* The shim's port; in a test build started with port 0, 0 until the listener first opened */
+int hbus_port(void);
 /* The HTTP side of one accepted connection (worker thread): TCP probe, POST /, GET /description,
  * WebSocket upgrade. Closes the socket unless it became a WebSocket client. */
 void hbus_handle_client(int cfd);

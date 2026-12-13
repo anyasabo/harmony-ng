@@ -1,7 +1,7 @@
 """
 Helpers for tests/test_no_lan_responders.py (and the SSDP part on milestone 4): which UDP ports a
-process has bound, and whether multicast sent to a group reaches a listener joined on loopback,
-on the host's LAN interface, or both.
+process has bound, which TCP ports it listens on, and whether multicast sent to a group reaches a
+listener joined on loopback, on the host's LAN interface, or both.
 """
 
 import os
@@ -12,8 +12,7 @@ import time
 IP_MULTICAST_ALL = 49  # Linux: 0 = deliver only groups this socket joined itself
 
 
-def udp_ports_of(pid):
-    """Local UDP ports of the sockets process pid holds (from /proc/<pid>/fd and /proc/net/udp)"""
+def _socket_inodes(pid):
     inodes = set()
     fd_dir = "/proc/%d/fd" % pid
     for name in os.listdir(fd_dir):
@@ -23,14 +22,29 @@ def udp_ports_of(pid):
             continue
         if target.startswith("socket:["):
             inodes.add(target[8:-1])
+    return inodes
+
+
+def _ports_of(pid, table, state=None):
+    inodes = _socket_inodes(pid)
     ports = set()
-    with open("/proc/net/udp") as f:
+    with open(table) as f:
         next(f)
         for line in f:
             cols = line.split()
-            if len(cols) > 9 and cols[9] in inodes:
+            if len(cols) > 9 and cols[9] in inodes and (state is None or cols[3] == state):
                 ports.add(int(cols[1].split(":")[1], 16))
     return ports
+
+
+def udp_ports_of(pid):
+    """Local UDP ports of the sockets process pid holds (from /proc/<pid>/fd and /proc/net/udp)"""
+    return _ports_of(pid, "/proc/net/udp")
+
+
+def tcp_listen_ports_of(pid):
+    """Local TCP ports process pid listens on (state 0A in /proc/net/tcp)"""
+    return _ports_of(pid, "/proc/net/tcp", "0A")
 
 
 def lan_address():
@@ -47,11 +61,17 @@ def lan_address():
 
 
 def group_listener(group, port, iface_ip):
-    """A socket that receives group:port only as joined on iface_ip"""
+    """A socket that receives group:port only as joined on iface_ip. Port 0: the kernel chooses a
+    free port (s.getsockname()[1]), and the test gives it to the daemon and to more listeners."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    # SO_REUSEADDR lets the daemon and the other listeners bind the same port. With port 0 it is
+    # set only after the bind: the kernel can give a port 0 bind with SO_REUSEADDR the port of
+    # another such socket (see open_socket() in payload/source/hub_ssdp.c).
+    if port:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     s.setsockopt(socket.IPPROTO_IP, IP_MULTICAST_ALL, 0)
     s.bind(("", port))
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     s.setsockopt(socket.IPPROTO_IP, socket.IP_ADD_MEMBERSHIP, socket.inet_aton(group) + socket.inet_aton(iface_ip))
     return s
 

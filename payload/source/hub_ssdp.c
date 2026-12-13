@@ -5,6 +5,8 @@
 #include "ws_server.h"
 #include "hub_network_util.h"
 #include "harmony_version.h"
+#include "hbus_server.h"
+#include "test_port_file.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,6 +42,13 @@ static int g_disabled;
 #define SSDP_LOOPBACK_ONLY 0
 #endif
 static struct hub_settings g_settings;
+
+/* The port in LOCATION. The test build started with --legacy-port 0 passes 0 here: then it is the
+ * port the kernel chose for the shim, known once the shim listens (hbus_tick runs before
+ * hub_ssdp_tick, so a shim and SSDP turned on together have it). */
+static int location_port(void) {
+    return g_shim_port > 0 ? g_shim_port : hbus_port();
+}
 
 /* Settings saved by an HTTP worker (POST /api/settings) wait here for the main loop, which owns
  * the responder socket and its state: the worker used to close and reopen the socket and rebuild
@@ -167,7 +176,7 @@ static void send_notify(int alive) {
         n = snprintf(msg, sizeof(msg),
                      "NOTIFY * HTTP/1.1\r\nHOST: %s:%d\r\nCACHE-CONTROL: max-age=%d\r\nLOCATION: http://%s:%d/description\r\n"
                      "NT: %s\r\nNTS: ssdp:alive\r\nSERVER: Linux/2.6 UPnP/1.0 Harmony-NG/%s\r\nUSN: uuid:%s::%s\r\n\r\n",
-                     SSDP_GROUP, SSDP_PORT, SSDP_MAX_AGE, g_ip, g_shim_port, SSDP_URN, HARMONY_VERSION, hub_ssdp_uuid(), SSDP_URN);
+                     SSDP_GROUP, SSDP_PORT, SSDP_MAX_AGE, g_ip, location_port(), SSDP_URN, HARMONY_VERSION, hub_ssdp_uuid(), SSDP_URN);
     } else {
         n = snprintf(msg, sizeof(msg),
                      "NOTIFY * HTTP/1.1\r\nHOST: %s:%d\r\nNT: %s\r\nNTS: ssdp:byebye\r\nUSN: uuid:%s::%s\r\n\r\n",
@@ -181,7 +190,15 @@ static int open_socket(void) {
     if (fd < 0) return -1;
     fcntl(fd, F_SETFD, FD_CLOEXEC); /* a helper started with system() never reads it, so it fills up */
     int one = 1;
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+    /* Port 0 (test build): SO_REUSEADDR only after the bind. When it picks a port for bind(0),
+     * Linux skips only the ports of sockets that do not both have SO_REUSEADDR
+     * (udp_lib_lport_inuse, https://github.com/torvalds/linux/blob/v6.12/net/ipv4/udp.c#L142-L170),
+     * so with it set before the bind two tests could get the same port. Set afterwards, it still
+     * lets the test's own listener bind this port to see the multicast NOTIFYs.
+     * A setting turned off and on again binds the kept g_port with SO_REUSEADDR set first. If a
+     * daemon of another test got that port in between, both share it. The window is one off-on
+     * toggle and the kernel picks from about 28000 ports, so the tests accept it. */
+    if (g_port != 0) setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     struct sockaddr_in sin;
     memset(&sin, 0, sizeof(sin));
     sin.sin_family = AF_INET;
@@ -192,6 +209,12 @@ static int open_socket(void) {
         close(fd);
         return -1;
     }
+#ifdef TEST_HARNESS
+    if (g_port == 0) {
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+        g_port = test_port_of_fd(fd); /* NOTIFYs go to this port, and a restart binds it again */
+    }
+#endif
     /* g_ip stays the advertised address (LOCATION); the socket's interface is loopback in tests */
     const char *if_ip = SSDP_LOOPBACK_ONLY ? "127.0.0.1" : g_ip;
     struct ip_mreq mreq;
@@ -224,7 +247,7 @@ static void start(void) {
     if (g_fd < 0) return;
     send_notify(1);
     g_last_alive = time(NULL);
-    printf("[+] SSDP: announcing uuid:%s at http://%s:%d/description\n", hub_ssdp_uuid(), g_ip, g_shim_port);
+    printf("[+] SSDP: announcing uuid:%s at http://%s:%d/description\n", hub_ssdp_uuid(), g_ip, location_port());
 }
 
 static void stop(void) {
@@ -236,8 +259,13 @@ static void stop(void) {
 }
 
 int hub_ssdp_init(int port, int shim_port) {
-    /* port 0 (test harness --ssdp-port 0) keeps the responder off for good: a test instance
-     * must never announce itself on the real multicast group of the network it runs on */
+#ifdef TEST_HARNESS
+    /* port 0: the kernel chooses a free port, on loopback only like every test port. Without
+     * --ssdp-port (port 1900) the responder stays off. */
+    g_port = port >= 0 ? port : SSDP_PORT;
+    g_shim_port = shim_port >= 0 ? shim_port : 8088; /* 0: the shim's kernel port, see location_port() */
+#else
+    /* port 0 keeps the responder off for good */
     if (port == 0) {
         g_disabled = 1;
         g_initialized = 1;
@@ -245,6 +273,7 @@ int hub_ssdp_init(int port, int shim_port) {
     }
     g_port = port > 0 ? port : SSDP_PORT;
     g_shim_port = shim_port > 0 ? shim_port : 8088;
+#endif
     g_initialized = 1;
     if (SSDP_LOOPBACK_ONLY && g_port == SSDP_PORT) {
         /* test build without --ssdp-port (or with 1900): off, whatever legacy_enabled says */
@@ -313,7 +342,7 @@ void hub_ssdp_handle(void) {
      * public one (reflection, and the Hub's details to any host) */
     if (!net_source_is_private(&from)) return;
     char out[512];
-    int len = hub_ssdp_build_response(st, g_ip, g_shim_port, out, sizeof(out));
+    int len = hub_ssdp_build_response(st, g_ip, location_port(), out, sizeof(out));
     send_to(out, len, &from);
 }
 
