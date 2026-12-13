@@ -25,7 +25,6 @@ BASE = "harmony/hub"
 UNIT_ID = "20140101120000-000001"
 # "harmony_hub_" and the last 11 letters or digits of the unit id (mqtt_client_id_for_hub)
 DEFAULT_CLIENT_ID = "harmony_hub_" + "".join(c for c in UNIT_ID if c.isalnum())[-11:].lower()
-BT_STATUS_FILE = "/tmp/hub_btstack_status.json"
 failed = 0
 
 
@@ -185,7 +184,7 @@ def main():
             hub.http_post("/api/rf/status-changed", rf)
             m = sub.wait_for(BASE + "/rf", 5)
             check(m is not None and jload(m[1]).get("type") == "rf_status" and jload(m[1])["slots"][0]["battery"]["percent"] == 50, "rf published and retained", str(m))
-            bt_status_seed.write_status(BT_STATUS_FILE, host_connected=False)  # the real writer's format
+            bt_status_seed.write_status(hub.tmp_path(bt_status_seed.BT_STATUS_NAME), host_connected=False)  # the real writer's format
             m = sub.wait_for(BASE + "/bt", 5)
             btp = jload(m[1]) if m else {}
             check(m is not None and btp.get("type") == "bt_status" and btp.get("running") is True
@@ -604,11 +603,10 @@ def main():
                 except OSError:
                     pass
     finally:
-        for p in (BT_STATUS_FILE, BT_STATUS_FILE + ".tmp", mfg_path):
-            try:
-                os.remove(p)
-            except OSError:
-                pass
+        try:
+            os.remove(mfg_path)
+        except OSError:
+            pass
         broker.close()
     print("\n%s" % ("%d check(s) failed" % failed if failed else "all MQTT v2 checks passed"))
     return 1 if failed else 0

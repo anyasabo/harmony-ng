@@ -27,6 +27,7 @@ The probe round is shortened to 1 s (HARMONY_TEST_PROBE_INTERVAL_MS) and the Blu
 
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -39,7 +40,7 @@ from hub_harness import HubHarness  # noqa: E402
 from mock_mqtt import MockBroker, MockClient  # noqa: E402
 
 BASE = "harmony/hub"
-BT_STATUS_FILE = "/tmp/hub_btstack_status.json"
+BT_STATUS_NAME = "hub_btstack_status.json"  # in the daemon's /tmp (HubHarness tmp_dir)
 SHIELD = "00:1A:2B:3C:4D:5E"
 failed = 0
 
@@ -153,12 +154,12 @@ def proc_cpu_s(pid):
     return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
 
 
-def write_bt(hosts, pid=None):
+def write_bt(path, hosts, pid=None):
     data = {"backend": "btstack", "pid": os.getpid() if pid is None else pid, "state": "standby", "hosts": hosts}
-    tmp = BT_STATUS_FILE + ".tmp"
+    tmp = path + ".tmp"
     with open(tmp, "w") as f:
         json.dump(data, f)
-    os.rename(tmp, BT_STATUS_FILE)
+    os.rename(tmp, path)
 
 
 def bt_host(connected, end=None, link_ms=None):
@@ -218,10 +219,12 @@ def test_main():
     ports["closed"] = closed_port()
     env = {"HARMONY_TEST_PROBE_INTERVAL_MS": "1000", "HARMONY_TEST_BT_HOLD_MS": "1500",
            "HARMONY_TEST_NET_LOOPBACK_PORTS": ",".join(str(p) for p in ports.values())}
-    write_bt([bt_host(False, None, 0)])
+    tmp_dir = tempfile.mkdtemp(prefix="ds_hub_tmp_", dir="/tmp")  # the daemon's /tmp
+    bt = os.path.join(tmp_dir, BT_STATUS_NAME)
+    write_bt(bt, [bt_host(False, None, 0)])
     log = tempfile.NamedTemporaryFile(prefix="ds_hub_", suffix=".log", delete=False).name
     try:
-        with HubHarness(env=env, log_path=log,
+        with HubHarness(env=env, log_path=log, tmp_dir=tmp_dir,
                         extra_config_files={"devices.json": devices_config(ports)}) as hub:
             st, s = hub.http_get("/api/status")
             check("device_state" in (s or {}).get("capabilities", []), "capability device_state in GET /api/status", str(s)[:200])
@@ -284,7 +287,7 @@ def test_main():
             check(off1 is not None and off1["power"] == "off", "the listener went away: off after two failures", str(off1))
 
             print("[-] bt_link")
-            write_bt([bt_host(True)])
+            write_bt(bt, [bt_host(True)])
             e7 = wait_state(hub, "7", lambda e: e["power"] == "on", 7)
             check(e7 is not None and e7["power"] == "on" and e7["available"], "link up: on", str(e7))
             st, bts = hub.http_get("/api/bt-status")
@@ -295,39 +298,39 @@ def test_main():
                 check(st == 200 and rs.get("hosts") and
                       all("link_end" not in h and "link_ms" not in h for h in rs.get("hosts", [])),
                       "GET %s: link_end and link_ms are not passed on" % route, str(rs)[:300])
-            write_bt([bt_host(False, "host")])
+            write_bt(bt, [bt_host(False, "host")])
             time.sleep(0.8)
             check(entries(hub)[1]["7"]["power"] == "on", "closed by the host: still on before the hold ends")
             e7 = wait_state(hub, "7", lambda e: e["power"] == "off", 4)
             check(e7 is not None and e7["power"] == "off" and e7["available"], "and off once it stayed down", str(e7))
-            write_bt([bt_host(True)])
+            write_bt(bt, [bt_host(True)])
             wait_state(hub, "7", lambda e: e["power"] == "on", 7)
-            write_bt([bt_host(False, "hub")])
+            write_bt(bt, [bt_host(False, "hub")])
             e7 = wait_state(hub, "7", lambda e: e["power"] == "unknown", 7)
             check(e7 is not None and e7["power"] == "unknown" and e7["available"] is False, "closed by the Hub: unknown", str(e7))
             # hub_btstack not running: a status file whose pid is gone, or no file at all
-            write_bt([bt_host(True)])
+            write_bt(bt, [bt_host(True)])
             wait_state(hub, "7", lambda e: e["power"] == "on", 7)
             gone = subprocess.Popen(["true"])
             gone.wait()
-            write_bt([bt_host(True)], pid=gone.pid)
+            write_bt(bt, [bt_host(True)], pid=gone.pid)
             e7 = wait_state(hub, "7", lambda e: e["power"] == "unknown", 7)
             check(e7 is not None and e7["power"] == "unknown" and e7["available"] is False,
                   "a status file of a hub_btstack that is gone: unknown", str(e7))
-            write_bt([bt_host(True)])
+            write_bt(bt, [bt_host(True)])
             wait_state(hub, "7", lambda e: e["power"] == "on", 7)
-            os.unlink(BT_STATUS_FILE)
+            os.unlink(bt)
             e7 = wait_state(hub, "7", lambda e: e["power"] == "unknown", 8)
             check(e7 is not None and e7["power"] == "unknown" and e7["available"] is False,
                   "no status file at all: unknown", str(e7))
             # a status file that is there but cannot be read (here a symlink to itself: ELOOP, the
             # same for root) is no missing file: nothing is fed, the device keeps its state (third
             # review). Renamed over the file, so the file is never missing in between.
-            write_bt([bt_host(True)])
+            write_bt(bt, [bt_host(True)])
             wait_state(hub, "7", lambda e: e["power"] == "on", 7)
-            loop_tmp = BT_STATUS_FILE + ".loop"
-            os.symlink(os.path.basename(BT_STATUS_FILE), loop_tmp)
-            os.rename(loop_tmp, BT_STATUS_FILE)
+            loop_tmp = bt + ".loop"
+            os.symlink(os.path.basename(bt), loop_tmp)
+            os.rename(loop_tmp, bt)
             powers = set()
             t_end = time.time() + 6.5  # the rename, then the 5 s recheck
             while time.time() < t_end:
@@ -335,7 +338,7 @@ def test_main():
                 time.sleep(0.2)
             check(powers == {"on"}, "a status file that cannot be read (not missing): the device keeps its state",
                   str(sorted(str(p) for p in powers)))
-            write_bt([bt_host(True)])
+            write_bt(bt, [bt_host(True)])
 
             print("[-] device_state events")
             ws.drain(0.5)
@@ -343,7 +346,7 @@ def test_main():
             t0 = time.time()
             n = 0
             while time.time() - t0 < 2.5:
-                write_bt([bt_host(n % 2 == 0, None if n % 2 == 0 else "hub")])
+                write_bt(bt, [bt_host(n % 2 == 0, None if n % 2 == 0 else "hub")])
                 n += 1
                 time.sleep(0.1)
                 while True:
@@ -453,10 +456,7 @@ def test_main():
     finally:
         for v in ls.values():
             v.close()
-        try:
-            os.unlink(BT_STATUS_FILE)
-        except OSError:
-            pass
+        shutil.rmtree(tmp_dir, ignore_errors=True)
         try:
             os.unlink(log)
         except OSError:
@@ -522,10 +522,12 @@ def test_mqtt():
         p = broker.retained.get(topic)
         return json.loads(p) if p else {}
 
-    write_bt(hosts([False, False, False]))
+    tmp_dir = tempfile.mkdtemp(prefix="ds_hub_tmp_", dir="/tmp")  # the daemon's /tmp
+    bt = os.path.join(tmp_dir, BT_STATUS_NAME)
+    write_bt(bt, hosts([False, False, False]))
     topic = BASE + "/device_state"
     try:
-        with HubHarness(env=env, extra_data_files={"mqtt.json": mqtt_cfg},
+        with HubHarness(env=env, extra_data_files={"mqtt.json": mqtt_cfg}, tmp_dir=tmp_dir,
                         extra_config_files={"devices.json": cfg}) as hub:
             deadline = time.time() + 10
             while time.time() < deadline and topic not in broker.retained:
@@ -573,7 +575,7 @@ def test_mqtt():
             k = 0
             while time.time() - t0 < 4.0:
                 up[k % 3] = not up[k % 3]
-                write_bt(hosts(up))
+                write_bt(bt, hosts(up))
                 k += 1
                 time.sleep(0.12)
             time.sleep(1.2)
@@ -590,10 +592,7 @@ def test_mqtt():
     finally:
         lsn.close()
         broker.close()
-        try:
-            os.unlink(BT_STATUS_FILE)
-        except OSError:
-            pass
+        shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 def test_mqtt_clock():

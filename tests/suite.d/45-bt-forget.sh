@@ -24,5 +24,5 @@ python3 "$SCRIPT_DIR/test_bt_forget_host.py"
 if command -v node >/dev/null 2>&1; then node "$SCRIPT_DIR/test_frontend_bt_forget.mjs"; else echo "    (node not found, test_frontend_bt_forget.mjs skipped)"; fi
 # how hub_daemon hands commands to hub_btstack: socket only for host_forget (-1 when nobody listens),
 # socket or command file for the others
-build_test -Wall -Wextra -O1 -g -fsanitize=address,undefined -I"$REPO_ROOT/payload/source" \
+build_test -Wall -Wextra -O1 -g -fsanitize=address,undefined -DTEST_HARNESS -I"$REPO_ROOT/payload/source" \
     -o "$BUILD_DIR/test_bt_cmd_send" "$SCRIPT_DIR/test_bt_cmd_send.c" && "$BUILD_DIR/test_bt_cmd_send"

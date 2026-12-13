@@ -81,7 +81,7 @@ def run(tmp, debug):
     extra = {"debug_logging.conf": ""} if debug else {}
     with HubHarness(args=["--key-socket", sock_path], extra_data_files=extra,
                     extra_config_files={"devices.json": devices_with_bt()}) as hub, \
-            KeyPipeReader(hub.mock_dir) as pipe:
+            KeyPipeReader(hub.tmp_dir) as pipe:
         if not os.path.exists(sock_path):
             check(False, "the daemon binds the key channel socket")
             return

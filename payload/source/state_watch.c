@@ -30,6 +30,7 @@
 #include "http_api_ota.h"
 #include "device_state.h"
 #include "cJSON.h"
+#include "bt_common.h" /* hub_btstack's status file name; it includes harmony_tmp.h */
 
 #include <errno.h>
 #include <signal.h>
@@ -47,9 +48,6 @@
 #include <time.h>
 #include <sys/time.h>
 
-#define BT_STATUS_DIR "/tmp"
-#define BT_STATUS_NAME "hub_btstack_status.json"
-#define BT_STATUS_FILE BT_STATUS_DIR "/" BT_STATUS_NAME
 #define RF_API_PORT 8092
 #define WATCH_INTERVAL_US 1000000   /* without inotify: everything once a second */
 #define BT_RECHECK_MS 5000          /* with inotify: the status file again at least this often */
@@ -313,7 +311,7 @@ static void *state_watch_thread(void *arg) {
     if (s_inotify_fd >= 0) {
         inotify_add_watch(s_inotify_fd, HARMONY_CONFIG_DIR, IN_CLOSE_WRITE | IN_MOVED_TO | IN_ATTRIB);
         inotify_add_watch(s_inotify_fd, HARMONY_DIR, IN_CLOSE_WRITE | IN_MOVED_TO | IN_ATTRIB);
-        inotify_add_watch(s_inotify_fd, BT_STATUS_DIR, IN_CLOSE_WRITE | IN_MOVED_TO);
+        inotify_add_watch(s_inotify_fd, harmony_tmp_dir(), IN_CLOSE_WRITE | IN_MOVED_TO);
     }
 
     check_update_state(); /* the baseline, before the first wait */
@@ -342,7 +340,7 @@ static void *state_watch_thread(void *arg) {
                     const struct inotify_event *ev = (const struct inotify_event *)ptr;
                     if (ev->len > 0) {
                         const char *name = NULL;
-                        if (strcmp(ev->name, BT_STATUS_NAME) == 0) bt_due = 1;
+                        if (strcmp(ev->name, HUB_BTSTACK_STATUS_NAME) == 0) bt_due = 1;
                         else if (strcmp(ev->name, "devices.json") == 0) name = "devices";
                         else if (strcmp(ev->name, "activities.json") == 0) name = "activities";
                         else if (strcmp(ev->name, "settings.json") == 0) name = "settings";
@@ -367,7 +365,8 @@ static void *state_watch_thread(void *arg) {
             bt_due = 0;
             bt_last = now_ms();
             int missing = 0;
-            char *raw = read_small_file(BT_STATUS_FILE, 16384, &missing);
+            char bt_path[HARMONY_TMP_PATH_MAX];
+            char *raw = read_small_file(harmony_tmp_path(bt_path, sizeof(bt_path), HUB_BTSTACK_STATUS_NAME), 16384, &missing);
             /* no file at all: hub_btstack has not written one, or it is gone; the bt_link
              * devices are then not seen (13.2). A file that is there but could not be read
              * (open error, no memory) feeds nothing, as a file that does not parse */

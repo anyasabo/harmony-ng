@@ -52,7 +52,6 @@ def ds_devices():
     d["devices"][0]["stateSource"] = "ha"
     return d
 UNIT_ID = "20140101120000-000001"
-BT_STATUS_FILE = "/tmp/hub_btstack_status.json"
 
 
 def load_rf_status():
@@ -154,19 +153,19 @@ def main():
     with tempfile.NamedTemporaryFile(prefix="mfg_", suffix=".bin", delete=False) as f:
         f.write(mfg_blob(UNIT_ID))
         mfg_path = f.name
-    tmp = BT_STATUS_FILE + ".tmp"
+    # the /tmp of every daemon below (HubHarness tmp_dir): hub_btstack's and update.sh's files
+    upd_dir = tempfile.mkdtemp(prefix="record_fixtures_tmp_", dir="/tmp")
     try:
         # hub_btstack's file from its real writer (tests/bt_status_sample.c); pid 1 is always
         # alive, so "running" is true and the fixtures do not change with the recorder's pid
-        bt_status_seed.write_status(BT_STATUS_FILE, pid=1)
+        bt_status_seed.write_status(os.path.join(upd_dir, bt_status_seed.BT_STATUS_NAME), pid=1)
         print("[-] Recording milestone 1 fixtures into %s" % args.out)
-        upd_dir = tempfile.mkdtemp(prefix="hub_update_rec_")
-        upd = {k: os.path.join(upd_dir, k) for k in ("flag", "state", "log", "uptime")}
-        upd_env = {"HARMONY_TEST_UPDATING_FLAG": upd["flag"], "HARMONY_TEST_UPDATE_STATE": upd["state"],
-                   "HARMONY_TEST_UPDATE_LOG": upd["log"], "HARMONY_TEST_UPTIME_FILE": upd["uptime"]}
+        upd = {k: os.path.join(upd_dir, n) for k, n in (("flag", "hub_updating.flag"), ("state", "hub_update.state"),
+                                                        ("log", "update_apply.log"), ("uptime", "uptime"))}
+        upd_env = {"HARMONY_TEST_UPTIME_FILE": upd["uptime"]}
         with open(upd["uptime"], "w") as f:
             f.write("1000.50 0.0\n")
-        with HubHarness(args=["--mfg-file", mfg_path], env=upd_env,
+        with HubHarness(args=["--mfg-file", mfg_path], env=upd_env, tmp_dir=upd_dir,
                         extra_config_files={"devices.json": ds_devices()}) as hub:
             time.sleep(1.5)  # watcher baseline (bt_status emitted from the file)
             st, r = hub.http_post("/api/rf/status-changed", RF_STATUS)
@@ -310,15 +309,13 @@ def main():
                 "ws_request": ws_req, "ws_response": ws_ack, "ws_refused": ws_409})
             write_ndjson(args.out, "ws_device_state.ndjson", [ev])
 
-        shutil.rmtree(upd_dir, ignore_errors=True)
-
         # Milestone 3: MQTT v2 against the mock broker
         print("[-] Recording MQTT fixtures")
         broker = MockBroker()
         mqtt_cfg = {"enabled": True, "host": "127.0.0.1", "port": broker.port, "baseTopic": "harmony/hub",
                     "clientId": "harmony_hub"}
         try:
-            with HubHarness(args=["--mfg-file", mfg_path], env={"HARMONY_MQTT_LIVE": "1"},
+            with HubHarness(args=["--mfg-file", mfg_path], env={"HARMONY_MQTT_LIVE": "1"}, tmp_dir=upd_dir,
                             extra_data_files={"mqtt.json": mqtt_cfg},
                             extra_config_files={"devices.json": ds_devices()}) as hub:
                 obs = MockClient("127.0.0.1", broker.port, "observer")
@@ -382,7 +379,7 @@ def main():
         with open(os.path.join(SAMPLE_CONFIG, "settings.json")) as f:
             legacy_settings = json.load(f)
         legacy_settings["legacy_enabled"] = True
-        with HubHarness(args=["--mfg-file", mfg_path, "--legacy-port", "0", "--ssdp-port", "0"],
+        with HubHarness(args=["--mfg-file", mfg_path, "--legacy-port", "0", "--ssdp-port", "0"], tmp_dir=upd_dir,
                         extra_config_files={"settings.json": legacy_settings},
                         extra_root_files={"luaworks/provision/preferences": {"remoteId": 1234567}}) as hub:
             # the helpers of test_hbus and test_ssdp talk to these ports
@@ -416,11 +413,11 @@ def main():
             write_ndjson(args.out, "hbus_activity_switch.ndjson", [f for f in frames if f])
             ws.close()
     finally:
-        for p in (tmp, BT_STATUS_FILE, mfg_path):
-            try:
-                os.remove(p)
-            except OSError:
-                pass
+        shutil.rmtree(upd_dir, ignore_errors=True)
+        try:
+            os.remove(mfg_path)
+        except OSError:
+            pass
     scrub_dir(args.out)
     print("[+] done")
     return 0

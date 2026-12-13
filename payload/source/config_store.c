@@ -788,7 +788,8 @@ int run_bt_saved_script(const char *type, const char *bdaddr, const char *script
         return 0;
     }
 
-    int fd = open(BT_TEXT_FIFO, O_WRONLY | O_NONBLOCK);
+    char fifo[HARMONY_TMP_PATH_MAX];
+    int fd = open(harmony_tmp_path(fifo, sizeof(fifo), HUB_BTHID_FIFO_NAME), O_WRONLY | O_NONBLOCK);
     if (fd < 0) {
         if (bdaddr && bdaddr[0]) {
             char cmd[128];

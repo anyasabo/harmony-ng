@@ -21,8 +21,8 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
-from test_bt_api_checks import PIPE, open_pipe_reader, read_pipe  # noqa: E402
-from bt_status_seed import BT_STATUS_FILE, sample_text, remove_status  # noqa: E402
+from test_bt_api_checks import PIPE_NAME, open_pipe_reader, read_pipe  # noqa: E402
+from bt_status_seed import BT_STATUS_NAME, sample_text, remove_status  # noqa: E402
 
 PS3 = "00:11:22:33:44:03"  # test address, not a real device
 failed = 0
@@ -83,6 +83,7 @@ def main():
     log_path = os.path.join(cfg, "hub.log")
     try:
         with HubHarness(config_dir=cfg, log_path=log_path) as hub:
+            bt_status_file = hub.tmp_path(BT_STATUS_NAME)
             print("[-] POST /api/bt-pairing profile")
             mark = log_len(log_path)
             st, r = hub.http_post("/api/bt-pairing", {"enable": True, "deviceId": "3", "profile": "ps3"})
@@ -150,9 +151,9 @@ def main():
                 status = json.loads(sample_text())
                 for state, want in (("none", 409), ("required", 409), ("waiting", 200)):
                     status["pin"] = {"state": state}
-                    with open(BT_STATUS_FILE + ".tmp", "w") as f:
+                    with open(bt_status_file + ".tmp", "w") as f:
                         json.dump(status, f)
-                    os.replace(BT_STATUS_FILE + ".tmp", BT_STATUS_FILE)
+                    os.replace(bt_status_file + ".tmp", bt_status_file)
                     st, _ = hub.http_post("/api/bt-pairing-pin", {"pin": "1234"})
                     check(st == want, "pin.state %s: %d" % (state, want), str(st))
                 st, _ = hub.http_post("/api/bt-pairing-pin", {"cancel": True})
@@ -165,24 +166,23 @@ def main():
                                      name="Host %02d %s" % (i, "x" * 40)) for i in range(40)]
                 for state, want in (("none", 409), ("required", 409), ("waiting", 200)):
                     big["pin"] = {"state": state}
-                    with open(BT_STATUS_FILE + ".tmp", "w") as f:
+                    with open(bt_status_file + ".tmp", "w") as f:
                         json.dump(big, f)
-                    os.replace(BT_STATUS_FILE + ".tmp", BT_STATUS_FILE)
-                    size = os.path.getsize(BT_STATUS_FILE)
+                    os.replace(bt_status_file + ".tmp", bt_status_file)
+                    size = os.path.getsize(bt_status_file)
                     st, _ = hub.http_post("/api/bt-pairing-pin", {"pin": "1234"})
                     check(4096 < size < 32768 and st == want, "pin.state %s in a %d byte status: %d" % (state, size, want), str(st))
                 st, r = hub.http_get("/api/remote-status")
                 check(st == 200 and r.get("state") == big["state"],
                       "GET /api/remote-status reads the same long file (state %s, not idle)" % big["state"], "%s %s" % (st, r.get("state")))
-                remove_status()
+                remove_status(bt_status_file)
 
             print("[-] device command PS3:<hex>")
-            # the key pipe, as test_bt_api_checks.py reads it (the mock root may hold it too)
-            mock_pipe = os.path.join(hub.mock_dir, "bthid_input")
-            fd = open_pipe_reader(PIPE)
-            mock_fd = open_pipe_reader(mock_pipe)
+            # the key pipe in the daemon's /tmp, as test_bt_api_checks.py reads it
+            pipe = hub.tmp_path(PIPE_NAME)
+            fd = open_pipe_reader(pipe)
             if fd is None:
-                print("  SKIP the key pipe is in use: PS3 key lines not checked")
+                check(False, "the key pipe in the daemon's own /tmp is free", pipe)
             else:
                 try:
                     read_pipe(fd, 0.3)  # the daemon's own release at start
@@ -192,17 +192,14 @@ def main():
                         if action:
                             body["action"] = action
                         hub.http_post("/api/ir-send", body)
-                        lines += read_pipe(fd, 0.4) + (read_pipe(mock_fd, 0.05) if mock_fd is not None else "")
+                        lines += read_pipe(fd, 0.4)
                     check(("TARGET %s\nPS3_DOWN 43\n" % PS3) in lines, "PS press: PS3_DOWN 43", repr(lines))
                     check("RELEASE\n" in lines, "PS release: RELEASE", repr(lines))
                     check("PS3 5C\n" in lines, "Triangle (ps3:5c) tap: PS3 5C", repr(lines))
                     check("PS3 5C\n" in lines and "KEY Bad\n" in lines, "PS3:5cx is no code: sent by name", repr(lines))
                 finally:
                     os.close(fd)
-                    os.unlink(PIPE)
-                    if mock_fd is not None:
-                        os.close(mock_fd)
-                        os.unlink(mock_pipe)
+                    os.unlink(pipe)
     finally:
         shutil.rmtree(cfg, ignore_errors=True)
     if failed:

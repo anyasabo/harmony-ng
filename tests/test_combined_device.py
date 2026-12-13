@@ -482,7 +482,7 @@ def main():
                                    {"name": "Volume", "keyCode": "PLUGIN:samsung-tv:SET_VOLUME", "range": [0, 100]}]}}, f)
             ws = hub.ws()
             ws.drain()
-            with KeyPipeReader(hub.mock_dir) as pipe:
+            with KeyPipeReader(hub.tmp_dir) as pipe:
                 # hub_daemon sends one RELEASE once the key pipe opens (tried once a second after
                 # start): let it arrive before the sends below
                 time.sleep(1.5)

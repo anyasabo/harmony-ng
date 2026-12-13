@@ -68,7 +68,8 @@ static void mark_rf_sync_pending(int slot, const char *diff) {
  * parse); same size limit as GET /api/bt-status. NULL: no file, empty, too big or not JSON */
 #define BT_STATUS_FILE_MAX 32768
 static cJSON *read_bt_status_json(void) {
-    FILE *f = fopen("/tmp/hub_btstack_status.json", "r");
+    char path[HARMONY_TMP_PATH_MAX];
+    FILE *f = fopen(harmony_tmp_path(path, sizeof(path), HUB_BTSTACK_STATUS_NAME), "r");
     if (!f) return NULL;
     cJSON *j = NULL;
     long sz = fseek(f, 0, SEEK_END) == 0 ? ftell(f) : -1;
@@ -244,7 +245,8 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
         int running = is_proc_running("hub_btstack"); /* the pid file stays after a kill -9 */
         cJSON_AddBoolToObject(st, "running", running);
 
-        FILE *sf = fopen("/tmp/hub_btstack_scan.json", "r");
+        char scan_path[HARMONY_TMP_PATH_MAX];
+        FILE *sf = fopen(harmony_tmp_path(scan_path, sizeof(scan_path), HUB_BTSTACK_SCAN_NAME), "r");
         if (sf) {
             char sbuf[4096] = {0};
             size_t srn = fread(sbuf, 1, sizeof(sbuf) - 1, sf);
@@ -892,7 +894,8 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
 
     /* Route: GET /api/bt-status */
     if (strcmp(clean_path, "/api/bt-status") == 0 && strcmp(method, "GET") == 0) {
-        FILE *bf = fopen("/tmp/hub_btstack_status.json", "r");
+        char status_path[HARMONY_TMP_PATH_MAX];
+        FILE *bf = fopen(harmony_tmp_path(status_path, sizeof(status_path), HUB_BTSTACK_STATUS_NAME), "r");
         if (bf) {
             fseek(bf, 0, SEEK_END);
             long sz = ftell(bf);
@@ -1079,14 +1082,16 @@ int http_api_remotes_handle(int client_fd, const char *method, const char *clean
             close(client_fd);
             return 1;
         }
+        char pending[HARMONY_TMP_PATH_MAX];
+        harmony_tmp_path(pending, sizeof(pending), HUB_BT_PENDING_PAIR_NAME);
         if (enable && target_dev[0]) {
-            FILE *pf = fopen("/tmp/bt_pending_pair_device", "w");
+            FILE *pf = fopen(pending, "w");
             if (pf) {
                 fprintf(pf, "%s\n", target_dev);
                 fclose(pf);
             }
         } else if (!enable) {
-            unlink("/tmp/bt_pending_pair_device");
+            unlink(pending);
         }
         char pipe_cmd[160];
         /* hub_btstack reads each option once before the name: a name that starts like one

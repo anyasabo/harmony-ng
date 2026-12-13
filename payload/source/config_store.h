@@ -12,7 +12,6 @@
 #define MAX_ACTIVITIES 24
 #define MAX_ACTIVITY_STEPS 64
 
-#define BT_TEXT_FIFO "/tmp/bthid_input"
 
 #define HARMONY_DIR "/data/harmony"
 #define HARMONY_CONFIG_DIR "/data/harmony/config"

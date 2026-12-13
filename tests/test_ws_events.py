@@ -87,11 +87,9 @@ def test_activity_switch(hub):
     ws.close()
 
 
-BT_STATUS_FILE = "/tmp/hub_btstack_status.json"
-
-
 def test_state_watcher(hub):
     print("[-] 3.3 config_changed and bt_status from the state watcher")
+    bt_status_file = hub.tmp_path(bt_status_seed.BT_STATUS_NAME)
     ws = hub.ws()
     time.sleep(1.5)  # let the watcher take its baselines
     ws.drain(0.3)
@@ -108,7 +106,7 @@ def test_state_watcher(hub):
     # Bluetooth: hub_btstack's status file appears, written by the real writer
     # (tests/bt_status_sample.c + bt_status_json.c); hub_daemon adds ok, running, connected, pairing
     try:
-        bt_status_seed.write_status(BT_STATUS_FILE, last_button="KEY_ENTER", last_seen=1)
+        bt_status_seed.write_status(bt_status_file, last_button="KEY_ENTER", last_seen=1)
         msg, frames = ws.wait_for("bt_status", 5)
         check(msg is not None and msg.get("ok") is True and msg.get("running") is True
               and msg.get("connected") is True and msg.get("pairing") is False,
@@ -121,31 +119,31 @@ def test_state_watcher(hub):
               and rest.get("pairing") is False and len(rest.get("hosts", [])) == 2,
               "GET /api/bt-status adds the same fields", str(rest))
         # Only volatile fields change: no new event
-        bt_status_seed.write_status(BT_STATUS_FILE, last_button="KEY_UP", last_seen=2)
+        bt_status_seed.write_status(bt_status_file, last_button="KEY_UP", last_seen=2)
         extra = [m for m in ws.drain(1.5) if m.get("type") == "bt_status"]
         check(extra == [], "volatile fields do not count as a change", str(extra))
         # A real change does: the connected host drops
-        bt_status_seed.write_status(BT_STATUS_FILE, host_connected=False, last_button="KEY_UP", last_seen=2)
+        bt_status_seed.write_status(bt_status_file, host_connected=False, last_button="KEY_UP", last_seen=2)
         msg, frames = ws.wait_for("bt_status", 5)
         check(msg is not None and msg.get("connected") is False and msg.get("running") is True,
               "bt_status on a real change, connected false", str(frames))
         # Pairing mode shows at the top level
-        bt_status_seed.write_status(BT_STATUS_FILE, host_connected=False, pairing=True, last_button="KEY_UP", last_seen=2)
+        bt_status_seed.write_status(bt_status_file, host_connected=False, pairing=True, last_button="KEY_UP", last_seen=2)
         msg, frames = ws.wait_for("bt_status", 5)
         check(msg is not None and msg.get("pairing") is True, "pairing from host.pairing", str(frames))
         # A host name with quotes and a backslash: the file stays valid JSON
-        bt_status_seed.write_status(BT_STATUS_FILE, host_name='Alex\'s "TV" \\ 2')
+        bt_status_seed.write_status(bt_status_file, host_name='Alex\'s "TV" \\ 2')
         msg, frames = ws.wait_for("bt_status", 5)
         check(msg is not None and msg.get("host", {}).get("name") == 'Alex\'s "TV" \\ 2',
               "host names are escaped by the writer", str(frames))
         # hub_btstack gone (its pid no longer exists): running false
         dead = subprocess.Popen(["true"])
         dead.wait()
-        bt_status_seed.write_status(BT_STATUS_FILE, pid=dead.pid)
+        bt_status_seed.write_status(bt_status_file, pid=dead.pid)
         msg, frames = ws.wait_for("bt_status", 5)
         check(msg is not None and msg.get("running") is False, "running false when hub_btstack's pid is gone", str(frames))
     finally:
-        bt_status_seed.remove_status(BT_STATUS_FILE)
+        bt_status_seed.remove_status(bt_status_file)
     ws.close()
 
 

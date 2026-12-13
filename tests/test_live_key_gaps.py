@@ -90,7 +90,7 @@ def main():
         log_path = os.path.join(tmp, "daemon.log")
         with HubHarness(log_path=log_path, args=["--key-socket", sock_path],
                         extra_config_files={"devices.json": devices_with_bt()}) as hub, \
-                KeyPipeReader(hub.mock_dir) as pipe:
+                KeyPipeReader(hub.tmp_dir) as pipe:
             if not os.path.exists(sock_path):
                 check(False, "the daemon binds the key channel socket")
                 return finish()

@@ -17,12 +17,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#ifndef HUB_BTSTACK_SOCK
-#define HUB_BTSTACK_SOCK "/tmp/hub_btstack.sock"
-#endif
-#ifndef HUB_BTSTACK_CMD_FILE
-#define HUB_BTSTACK_CMD_FILE "/tmp/hub_btstack_cmd"
-#endif
+#include "harmony_tmp.h"
+
+/* The files that hub_daemon shares with hub_btstack, in the RAM folder (harmony_tmp.h).
+ * hub_btstack writes them as "/tmp/NAME" (hub_btstack/bt_state.h, bt_main.c):
+ * tests/test_no_fixed_tmp_paths.py checks that each name is there. */
+#define HUB_BTSTACK_SOCK_NAME "hub_btstack.sock"
+#define HUB_BTSTACK_CMD_NAME "hub_btstack_cmd"
+#define HUB_BTHID_FIFO_NAME "bthid_input"
+#define HUB_BTHID_STATUS_NAME "bthid_status"
+#define HUB_BTSTACK_STATUS_NAME "hub_btstack_status.json"
+#define HUB_BTSTACK_SCAN_NAME "hub_btstack_scan.json"
+#define HUB_BT_PENDING_PAIR_NAME "bt_pending_pair_device"
 
 /* Validate a BT address string: "XX:XX:XX:XX:XX:XX" (17 chars, hex+colon). */
 static inline int hub_valid_bdaddr(const char *s) {
@@ -60,7 +66,8 @@ static inline int hub_bt_pipe_send(const char *target, const char *line) {
     if (target && target[0]) len = snprintf(buf, sizeof(buf), "TARGET %s\n%s", target, line);
     else len = snprintf(buf, sizeof(buf), "%s", line);
     if (len <= 0 || len >= (int)sizeof(buf)) return 0;
-    int fd = open("/tmp/bthid_input", O_WRONLY | O_NONBLOCK);
+    char fifo[HARMONY_TMP_PATH_MAX];
+    int fd = open(harmony_tmp_path(fifo, sizeof(fifo), HUB_BTHID_FIFO_NAME), O_WRONLY | O_NONBLOCK);
     if (fd < 0) return 0;
     ssize_t w = write(fd, buf, (size_t)len);
     close(fd);
@@ -85,7 +92,8 @@ static inline int hub_btstack_cmd_socket(const char *cmd) {
     struct sockaddr_un sun;
     memset(&sun, 0, sizeof(sun));
     sun.sun_family = AF_UNIX;
-    strncpy(sun.sun_path, HUB_BTSTACK_SOCK, sizeof(sun.sun_path) - 1);
+    char path[HARMONY_TMP_PATH_MAX];
+    strncpy(sun.sun_path, harmony_tmp_path(path, sizeof(path), HUB_BTSTACK_SOCK_NAME), sizeof(sun.sun_path) - 1);
     struct timeval tv = { .tv_sec = 0, .tv_usec = 150000 };
     setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
     ssize_t sent = sendto(s, cmd, strlen(cmd), 0, (struct sockaddr *)&sun, sizeof(sun));
@@ -111,13 +119,14 @@ static inline int hub_send_btstack_cmd(const char *cmd) {
     if (hub_btstack_cmd_dry(cmd)) return 0;
     if (hub_btstack_cmd_socket(cmd) == 0) return 0;
     /* Fallback to atomic file write */
-    char tmp[256];
-    snprintf(tmp, sizeof(tmp), "%s.new", HUB_BTSTACK_CMD_FILE);
+    char path[HARMONY_TMP_PATH_MAX], tmp[HARMONY_TMP_PATH_MAX + 4];
+    harmony_tmp_path(path, sizeof(path), HUB_BTSTACK_CMD_NAME);
+    snprintf(tmp, sizeof(tmp), "%s.new", path);
     FILE *f = fopen(tmp, "wb");
     if (!f) return -1;
     fprintf(f, "%s\n", cmd);
     fclose(f);
-    if (rename(tmp, HUB_BTSTACK_CMD_FILE) != 0) {
+    if (rename(tmp, path) != 0) {
         unlink(tmp);
         return -1;
     }

@@ -13,7 +13,8 @@ from hub_harness import BUILD_DIR
 
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(TESTS_DIR)
-BT_STATUS_FILE = "/tmp/hub_btstack_status.json"
+# in the daemon's /tmp: hub.tmp_path(BT_STATUS_NAME) (tests/hub_harness.py)
+BT_STATUS_NAME = "hub_btstack_status.json"
 _BIN = os.path.join(BUILD_DIR, "bt_status_sample")
 _SRCS = [os.path.join(TESTS_DIR, "bt_status_sample.c"),
          os.path.join(REPO_ROOT, "payload", "source", "hub_btstack", "bt_status_json.c")]
@@ -54,7 +55,7 @@ def sample_text(pid=None, state=None, host_connected=True, pairing=False, no_hos
     return subprocess.run(args, check=True, capture_output=True, text=True).stdout
 
 
-def write_status(path=BT_STATUS_FILE, **kw):
+def write_status(path, **kw):
     """Writes the file atomically, as hub_daemon would find it"""
     tmp = path + ".tmp"
     with open(tmp, "w") as f:
@@ -62,7 +63,7 @@ def write_status(path=BT_STATUS_FILE, **kw):
     os.replace(tmp, path)
 
 
-def remove_status(path=BT_STATUS_FILE):
+def remove_status(path):
     for p in (path, path + ".tmp"):
         try:
             os.remove(p)

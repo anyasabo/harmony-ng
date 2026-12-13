@@ -12,8 +12,8 @@ What hub_daemon hands to hub_btstack, checked on the way:
 - a button event without a slot (the Bluetooth remote, source "bt_remote") carries no slot (it was
   published as a key of RF remote slot 1)
 - POST /api/bt-toggle keeps Bluetooth off with the supervisor's flag file
-The daemon runs with --dry-run; the bt_key check reads /tmp/bthid_input, so run it under
-flock /tmp/hng_suite.lock (it is skipped when another reader owns the pipe).
+The daemon runs with --dry-run; the bt_key check reads the key pipe (bthid_input) in the
+daemon's own /tmp folder (HubHarness tmp_dir).
 """
 
 import errno
@@ -30,7 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, WsClient, SAMPLE_CONFIG  # noqa: E402
 
 BOX = "00:11:22:33:44:01"  # test address, not a real device
-PIPE = "/tmp/bthid_input"
+PIPE_NAME = "bthid_input"  # hub_btstack's key pipe, in the daemon's /tmp (hub.tmp_path)
 failed = 0
 
 
@@ -83,7 +83,7 @@ def ws_event(ws, kind, seconds=3.0):
     return None
 
 
-def open_pipe_reader(path=PIPE):
+def open_pipe_reader(path):
     """A reader on the key pipe at path, or None when the path is taken by something else"""
     if os.path.exists(path):
         try:
@@ -163,15 +163,13 @@ def main():
             r = ws_ack(ws, {"action": "bt_text", "msgId": 5, "text": "a" * 241})
             check(r and r.get("ok") is False and r.get("code") == 400, "a text of 241 characters: 400", str(r))
 
-            # the mock library may map /tmp/bthid_input into the mock root: listen on both
-            mock_pipe = os.path.join(hub.mock_dir, "bthid_input")
-            fd = open_pipe_reader()
-            mock_fd = open_pipe_reader(mock_pipe)
+            pipe = hub.tmp_path(PIPE_NAME)
+            fd = open_pipe_reader(pipe)
             if fd is None:
-                print("  SKIP the key pipe is in use: keyAction release_all not checked")
+                check(False, "the key pipe in the daemon's own /tmp is free", pipe)
             else:
                 def sent():
-                    return read_pipe(fd) + (read_pipe(mock_fd, 0.05) if mock_fd is not None else "")
+                    return read_pipe(fd)
                 try:
                     sent()  # the daemon's own release at start
                     r = ws_ack(ws, {"action": "bt_key", "msgId": 6, "key": "VolumeUp", "keyAction": "release_all", "target": BOX})
@@ -185,7 +183,7 @@ def main():
                     # target and command in one write: with the pipe nearly full (room for the
                     # TARGET line, not for both) nothing is written; two writes left a TARGET
                     # behind, and the next writer's command went to that host
-                    writers = [w for w in (fill_pipe(PIPE), fill_pipe(mock_pipe) if mock_fd is not None else None) if w is not None]
+                    writers = [w for w in (fill_pipe(pipe),) if w is not None]
                     r = ws_ack(ws, {"action": "bt_key", "msgId": 8, "key": "Home", "target": BOX})
                     for w in writers:
                         os.close(w)
@@ -198,10 +196,7 @@ def main():
                           "with room again they arrive together", repr(lines))
                 finally:
                     os.close(fd)
-                    os.unlink(PIPE)
-                    if mock_fd is not None:
-                        os.close(mock_fd)
-                        os.unlink(mock_pipe)
+                    os.unlink(pipe)
 
             print("[-] button events")
             st, _ = hub.http_post("/api/button-press", {"command": "OK", "action": "press", "source": "bt_remote"})

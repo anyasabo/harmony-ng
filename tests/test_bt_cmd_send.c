@@ -6,6 +6,7 @@
  *   - hub_send_btstack_cmd(): the same socket, else the command file
  *   - dry run: printed, nothing sent */
 #define TEST_DIR "/tmp/hng_bt_cmd_send_test"
+/* the RAM folder of the test build (TEST_HARNESS, harmony_tmp.h): main() sets HARMONY_TEST_TMP_DIR */
 #define HUB_BTSTACK_SOCK TEST_DIR "/hub_btstack.sock"
 #define HUB_BTSTACK_CMD_FILE TEST_DIR "/hub_btstack_cmd"
 #include <stdlib.h>
@@ -42,6 +43,7 @@ static int file_has(const char *text) {
 
 int main(void) {
     if (system("rm -rf " TEST_DIR " && mkdir -p " TEST_DIR) != 0) return 1;
+    setenv("HARMONY_TEST_TMP_DIR", TEST_DIR, 1);
 
     printf("[-] no hub_btstack listening\n");
     CHECK(hub_send_btstack_cmd_live("host_forget 00:11:22:33:44:01\n") == -1, "the live send fails");

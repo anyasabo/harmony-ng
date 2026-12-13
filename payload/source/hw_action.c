@@ -521,7 +521,8 @@ int hw_ir_send_harmony_keycode(const char *keycode, uint8_t ports, int repeats) 
 }
 
 static int is_bt_device_connected(const char *target_bdaddr) {
-    FILE *f = fopen("/tmp/bthid_status", "r");
+    char path[HARMONY_TMP_PATH_MAX];
+    FILE *f = fopen(harmony_tmp_path(path, sizeof(path), HUB_BTHID_STATUS_NAME), "r");
     if (!f) return 0;
     char buf[512];
     size_t n = fread(buf, 1, sizeof(buf) - 1, f);
@@ -1377,7 +1378,8 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
         }
 
         if (pipe_cmd[0]) {
-            int bfd = open("/tmp/bthid_input", O_WRONLY | O_NONBLOCK);
+            char fifo[HARMONY_TMP_PATH_MAX];
+            int bfd = open(harmony_tmp_path(fifo, sizeof(fifo), HUB_BTHID_FIFO_NAME), O_WRONLY | O_NONBLOCK);
             if (bfd >= 0) {
                 /* Target and command in one write: whole or not at all, and never with another
                  * writer's command between the two. They were two unchecked writes: a full pipe
@@ -1408,11 +1410,14 @@ static int send_match_in(const cJSON *root, const char *target, int match_mode,
 
             if (is_debug_log_enabled()) {
                 struct stat st;
-                if (stat("/tmp/bt_sent.log", &st) == 0 && st.st_size > 65536) {
-                    unlink("/tmp/bt_sent.log.1");
-                    rename("/tmp/bt_sent.log", "/tmp/bt_sent.log.1");
+                char sent_log[HARMONY_TMP_PATH_MAX], sent_old[HARMONY_TMP_PATH_MAX];
+                harmony_tmp_path(sent_log, sizeof(sent_log), "bt_sent.log");
+                harmony_tmp_path(sent_old, sizeof(sent_old), "bt_sent.log.1");
+                if (stat(sent_log, &st) == 0 && st.st_size > 65536) {
+                    unlink(sent_old);
+                    rename(sent_log, sent_old);
                 }
-                FILE *bf = fopen("/tmp/bt_sent.log", "a");
+                FILE *bf = fopen(sent_log, "a");
                 if (bf) {
                     time_t now = time(NULL);
                     char tbuf[32];
@@ -1749,7 +1754,8 @@ int hw_bthid_send_report(const uint8_t *report, size_t len) {
     }
     snprintf(hex + hlen, sizeof(hex) - hlen, "\n");
 
-    int fd = open("/tmp/bthid_input", O_WRONLY | O_NONBLOCK);
+    char fifo[HARMONY_TMP_PATH_MAX];
+    int fd = open(harmony_tmp_path(fifo, sizeof(fifo), HUB_BTHID_FIFO_NAME), O_WRONLY | O_NONBLOCK);
     if (fd >= 0) {
         write(fd, hex, strlen(hex));
         close(fd);
@@ -1814,7 +1820,8 @@ int hw_device_bt_disconnect(const char *device_id) {
     fflush(stdout);
     /* Through the key pipe, behind the device's power-off key: over the command socket the
      * close could overtake the key still waiting in the pipe, and the device stayed on */
-    int fd = g_dry_run ? -1 : open("/tmp/bthid_input", O_WRONLY | O_NONBLOCK);
+    char fifo[HARMONY_TMP_PATH_MAX];
+    int fd = g_dry_run ? -1 : open(harmony_tmp_path(fifo, sizeof(fifo), HUB_BTHID_FIFO_NAME), O_WRONLY | O_NONBLOCK);
     if (fd >= 0) {
         ssize_t w = write(fd, cmd, strlen(cmd));
         close(fd);
@@ -1824,7 +1831,8 @@ int hw_device_bt_disconnect(const char *device_id) {
 }
 
 int hw_bt_release_all(void) {
-    int fd = open("/tmp/bthid_input", O_WRONLY | O_NONBLOCK);
+    char fifo[HARMONY_TMP_PATH_MAX];
+    int fd = open(harmony_tmp_path(fifo, sizeof(fifo), HUB_BTHID_FIFO_NAME), O_WRONLY | O_NONBLOCK);
     if (fd < 0) return -1;
     ssize_t w = write(fd, "RELEASE\n", 8);
     close(fd);

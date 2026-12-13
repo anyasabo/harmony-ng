@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-The reading end of hub_btstack's key pipe for hub_daemon tests. The mock hardware library
-maps /tmp/bthid_input to <mock root>/bthid_input, so a test creates the FIFO there, holds it
-open the way hub_btstack does and sees every command hub_daemon hands over, with the time it
-arrived (CLOCK_MONOTONIC, in ms).
+The reading end of hub_btstack's key pipe for hub_daemon tests. The test daemon opens
+bthid_input in its own /tmp folder (HubHarness tmp_dir, payload/source/harmony_tmp.h), so a
+test creates the FIFO there, holds it open the way hub_btstack does and sees every command
+hub_daemon hands over, with the time it arrived (CLOCK_MONOTONIC, in ms).
 
 Used by test_live_key_gaps.py and test_key_trace.py. Pure stdlib.
 """
@@ -18,8 +18,8 @@ class KeyPipeReader:
     """Collects (ms, target, command) for every command line; other lines ("TS ...") are kept
     with the command that follows them. Use as a context manager."""
 
-    def __init__(self, mock_dir):
-        self.path = os.path.join(mock_dir, "bthid_input")
+    def __init__(self, tmp_dir):
+        self.path = os.path.join(tmp_dir, "bthid_input")
         os.mkfifo(self.path)
         # read-write, as hub_btstack opens it: the FIFO stays open without a writer
         self.fd = os.open(self.path, os.O_RDWR | os.O_NONBLOCK)
