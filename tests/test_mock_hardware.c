@@ -90,6 +90,33 @@ int main(void) {
     fclose(fbk);
     printf("[+] Sysfs virtualization verified successfully!\n");
 
+    /* The library makes the mock folder only for a path that it redirects. Before, each open() and
+     * fopen() made it, so a test that removed its folder got it back at the next unrelated open. */
+    printf("[-] Testing that an unrelated open does not make the mock folder...\n");
+    char gone[] = "/tmp/hng_mock_gone_XXXXXX";
+    assert(mkdtemp(gone) != NULL);
+    assert(rmdir(gone) == 0);
+    setenv("HARMONY_MOCK_DIR", gone, 1);
+    int nul = open("/dev/null", O_RDONLY);
+    assert(nul >= 0);
+    close(nul);
+    FILE *fnul = fopen("/dev/null", "r");
+    assert(fnul != NULL);
+    fclose(fnul);
+    assert(access(gone, F_OK) != 0);
+    /* A redirected path still gets the folder */
+    FILE *fbk2 = fopen("/sys/class/graphics/fb0/blank", "w");
+    assert(fbk2 != NULL);
+    fclose(fbk2);
+    assert(access(gone, F_OK) == 0);
+    char sysfs[sizeof(gone) + 32];
+    snprintf(sysfs, sizeof(sysfs), "%s/sysfs/fb0_blank", gone);
+    assert(unlink(sysfs) == 0);
+    snprintf(sysfs, sizeof(sysfs), "%s/sysfs", gone);
+    assert(rmdir(sysfs) == 0);
+    assert(rmdir(gone) == 0);
+    printf("[+] The mock folder is made only when it is used\n");
+
     printf("\n[+] ALL MOCK HARDWARE LOW-LEVEL CHECKS PASSED!\n");
     return 0;
 }
