@@ -158,7 +158,7 @@ class HubHarness:
 
     def __init__(self, port=0, hub_bin=None, env=None, args=None, config_dir=SAMPLE_CONFIG,
                  log_path=None, host="127.0.0.1", extra_config_files=None, extra_data_files=None,
-                 extra_root_files=None):
+                 extra_root_files=None, tmp_dir=None, extra_tmp_files=None):
         # port 0 (the default): the kernel chooses a free port, so tests that run at the same time
         # never collide; start() sets self.port from the daemon's --port-file. Give a port only
         # when a test truly needs that number.
@@ -169,6 +169,13 @@ class HubHarness:
         self.extra_config_files = dict(extra_config_files or {})
         self.extra_data_files = dict(extra_data_files or {})  # files under /data/harmony itself (mqtt.json)
         self.extra_root_files = dict(extra_root_files or {})  # files under /data (path relative to it)
+        # The daemon's /tmp (HARMONY_TEST_TMP_DIR, payload/source/harmony_tmp.h): its own folder, so
+        # tests that run at the same time never share a RAM file. Give tmp_dir to keep the files of
+        # one daemon for the next (the caller then removes the folder); else start() makes one
+        # and stop() removes it. extra_tmp_files: {name: content} written there before the start.
+        self.given_tmp_dir = tmp_dir
+        self.tmp_dir = None
+        self.extra_tmp_files = dict(extra_tmp_files or {})
         self.hub_bin = hub_bin or HUB_BIN
         self.extra_env = dict(env or {})
         self.extra_args = list(args or [])
@@ -239,6 +246,11 @@ class HubHarness:
         elif not os.path.exists(self.hub_bin):
             raise RuntimeError("hub binary not found: %s" % self.hub_bin)
         self.mock_dir = tempfile.mkdtemp(prefix="hub_harness_")
+        # in /tmp, not in TMPDIR: socket paths in it must stay shorter than 108 bytes
+        self.tmp_dir = self.given_tmp_dir or tempfile.mkdtemp(prefix="hht_", dir="/tmp")
+        for name, content in self.extra_tmp_files.items():
+            with open(os.path.join(self.tmp_dir, name), "w") as f:
+                f.write(content if isinstance(content, str) else json.dumps(content))
         cfg = os.path.join(self.data_dir, "config")
         os.makedirs(cfg, exist_ok=True)
         for name in ("devices.json", "activities.json", "settings.json"):
@@ -263,6 +275,7 @@ class HubHarness:
         env = os.environ.copy()
         env["HARMONY_MOCK_DIR"] = self.mock_dir
         env["HARMONY_MOCK_ROLE"] = "hub"
+        env["HARMONY_TEST_TMP_DIR"] = self.tmp_dir
         env["LD_PRELOAD"] = MOCK_LIB
         env["HARMONY_HUB_FETCH"] = build_hub_fetch_test()
         env.update(self.extra_env)
@@ -276,6 +289,7 @@ class HubHarness:
         if self.requested_port and _port_answers(self.host, self.requested_port):
             shutil.rmtree(self.mock_dir, ignore_errors=True)
             self.mock_dir = None
+            self._remove_tmp_dir()
             raise RuntimeError("port %d is already in use by another process" % self.requested_port)
         self.port = self.requested_port
         self.proc = subprocess.Popen([self.hub_bin, "--dry-run", "--port", str(self.requested_port),
@@ -313,6 +327,16 @@ class HubHarness:
         if self.mock_dir and os.path.isdir(self.mock_dir):
             shutil.rmtree(self.mock_dir, ignore_errors=True)
         self.mock_dir = None
+        self._remove_tmp_dir()
+
+    def _remove_tmp_dir(self):
+        if self.tmp_dir and not self.given_tmp_dir:
+            shutil.rmtree(self.tmp_dir, ignore_errors=True)
+        self.tmp_dir = None
+
+    def tmp_path(self, name):
+        """A file in the daemon's /tmp (harmony_tmp_path() in the daemon)"""
+        return os.path.join(self.tmp_dir, name)
 
     def http_get(self, path, headers=None, timeout=3.0):
         return _http(self.host, self.port, "GET", path, None, headers or {}, timeout)

@@ -109,8 +109,8 @@ class UsbStorageApi(unittest.TestCase):
             fake = os.path.join(tmp, "usb_storage.sh")
             with open(fake, "w") as f:
                 f.write(FAKE)
-            env = {"HARMONY_TEST_TMP_DIR": tmp, "HARMONY_USB_STORAGE_SH": fake, "FAKE_DIR": tmp}
-            with HubHarness(env=env) as hub:
+            env = {"HARMONY_USB_STORAGE_SH": fake, "FAKE_DIR": tmp}
+            with HubHarness(env=env, tmp_dir=tmp) as hub:
                 st, r = hub.http_get("/api/usb-storage")
                 self.assertEqual(st, 200)
                 self.assertEqual((r["mode"], r["disks"], r["busy"]), ("flash", [], False))

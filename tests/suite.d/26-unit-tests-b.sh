@@ -1,6 +1,10 @@
 # Second half of the C unit tests, IR receiver, reconnect queue, safe_reboot.sh, co-simulation and Bluetooth power links
 # (moved from tests/run_mock_suite.sh; the suite sources this file)
 
+# The RAM folder seam (payload/source/harmony_tmp.h): the product build never reads
+# HARMONY_TEST_TMP_DIR, the test build does
+build_test -Wall -Wextra -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_harmony_tmp" "$SCRIPT_DIR/test_harmony_tmp.c" && "$BUILD_DIR/test_harmony_tmp"
+build_test -Wall -Wextra -O2 -DTEST_HARNESS -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_harmony_tmp_th" "$SCRIPT_DIR/test_harmony_tmp.c" && "$BUILD_DIR/test_harmony_tmp_th"
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_companion_timeout" "$SCRIPT_DIR/test_rf_companion_timeout.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_companion_timeout"
 # A companion key press is never seen half stored (strncpy wrapped to widen the window)
 build_test -Wall -O2 -fno-builtin-strncpy -Wl,--wrap=strncpy -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_companion_race" "$SCRIPT_DIR/test_rf_companion_race.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_companion_race"

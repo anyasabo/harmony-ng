@@ -6,6 +6,7 @@
 #include "wpa_conf.h"
 #include "wifi_config.h"
 #include "http_api_ota.h"
+#include "harmony_tmp.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,17 +59,6 @@ static const char *ifconfig_path(void) {
     return "/sbin/ifconfig";
 }
 
-/* RAM files of the background jobs (/tmp; the test build: HARMONY_TEST_TMP_DIR) */
-static const char *job_path(char *buf, size_t sz, const char *name) {
-    const char *dir = "/tmp";
-#ifdef TEST_HARNESS
-    const char *t = getenv("HARMONY_TEST_TMP_DIR");
-    if (t && t[0]) dir = t;
-#endif
-    snprintf(buf, sz, "%s/%s", dir, name);
-    return buf;
-}
-
 /* The script for data and cache on a USB stick (the Linux 6.18 root file system's) */
 static const char *usb_storage_script(void) {
 #ifdef TEST_HARNESS
@@ -82,13 +72,13 @@ static const char *usb_storage_script(void) {
  * holds its exit code after, <tag>.log its output. args is put into the command as it is:
  * callers pass only fixed words and checked names. */
 static void start_bg_job(const char *tag, const char *args) {
-    char flag[256], rc_path[256], log_path[256], name[64], cmd[1024];
+    char flag[HARMONY_TMP_PATH_MAX], rc_path[HARMONY_TMP_PATH_MAX], log_path[HARMONY_TMP_PATH_MAX], name[64], cmd[1024];
     snprintf(name, sizeof(name), "%s_running", tag);
-    job_path(flag, sizeof(flag), name);
+    harmony_tmp_path(flag, sizeof(flag), name);
     snprintf(name, sizeof(name), "%s.rc", tag);
-    job_path(rc_path, sizeof(rc_path), name);
+    harmony_tmp_path(rc_path, sizeof(rc_path), name);
     snprintf(name, sizeof(name), "%s.log", tag);
-    job_path(log_path, sizeof(log_path), name);
+    harmony_tmp_path(log_path, sizeof(log_path), name);
     unlink(rc_path);
     /* the start time (seconds since boot): a job killed with its shell leaves the flag behind */
     FILE *ff = fopen(flag, "w");
@@ -117,7 +107,7 @@ static int bg_job_state(const char *tag, int *rc) {
     char path[256], name[64], line[32];
     *rc = -1;
     snprintf(name, sizeof(name), "%s_running", tag);
-    FILE *ff = fopen(job_path(path, sizeof(path), name), "r");
+    FILE *ff = fopen(harmony_tmp_path(path, sizeof(path), name), "r");
     if (ff) {
         long started = -1;
         if (fgets(line, sizeof(line), ff)) started = atol(line);
@@ -128,7 +118,7 @@ static int bg_job_state(const char *tag, int *rc) {
         unlink(path);
     }
     snprintf(name, sizeof(name), "%s.rc", tag);
-    FILE *f = fopen(job_path(path, sizeof(path), name), "r");
+    FILE *f = fopen(harmony_tmp_path(path, sizeof(path), name), "r");
     if (f) {
         if (fgets(line, sizeof(line), f)) *rc = atoi(line);
         fclose(f);
@@ -183,7 +173,7 @@ static cJSON *usb_storage_json(void) {
     cJSON_AddBoolToObject(o, "busy", busy);
     if (!busy && rc > 0) cJSON_AddBoolToObject(o, "failed", 1);
     char last[256] = "";
-    f = fopen(job_path(path, sizeof(path), "usb_storage.log"), "r");
+    f = fopen(harmony_tmp_path(path, sizeof(path), "usb_storage.log"), "r");
     if (f) {
         while (fgets(line, sizeof(line), f)) {
             line[strcspn(line, "\r\n")] = '\0';

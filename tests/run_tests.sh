@@ -34,10 +34,10 @@ run_api_tests() {
     fi
     # Private mock root: /data and /cache of the daemon live in a temp dir, not on the host
     MOCK_ROOT=$(mktemp -d)
-    mkdir -p "$MOCK_ROOT/data/harmony/config"
+    mkdir -p "$MOCK_ROOT/data/harmony/config" "$MOCK_ROOT/tmp"
 
-    # Launch daemon with dry-run flag
-    HARMONY_MOCK_DIR="$MOCK_ROOT" HARMONY_MOCK_ROLE=hub LD_PRELOAD="$HOST_BUILD_DIR/libmock_hardware.so" \
+    # Launch daemon with dry-run flag; its /tmp is in the mock root too (payload/source/harmony_tmp.h)
+    HARMONY_MOCK_DIR="$MOCK_ROOT" HARMONY_TEST_TMP_DIR="$MOCK_ROOT/tmp" HARMONY_MOCK_ROLE=hub LD_PRELOAD="$HOST_BUILD_DIR/libmock_hardware.so" \
         "$bin" --dry-run --port "$TEST_PORT" --port-file "$MOCK_ROOT/ports.json" >"$MOCK_ROOT/daemon.log" 2>&1 &
     DAEMON_PID=$!
 
