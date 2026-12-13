@@ -157,7 +157,7 @@ class CoSimulationRunner:
         env = os.environ.copy()
         env["HARMONY_MOCK_DIR"] = MOCK_BASE
         env["HARMONY_MOCK_ROLE"] = "hub"
-        libmock = os.path.join(REPO_ROOT, "build/tmp/test_host/libmock_hardware.so")
+        libmock = os.environ.get("HARMONY_MOCK_LIB") or os.path.join(REPO_ROOT, "build/tmp/test_host/libmock_hardware.so")
         if os.path.exists(libmock):
             env["LD_PRELOAD"] = libmock
 
