@@ -11,6 +11,7 @@
  * blaster are stubbed. See tests/run_mock_suite.sh for the build line.
  */
 #define _GNU_SOURCE
+#include "test_tmpdir.h"
 #include "config_store.h"
 #include "hw_action.h"
 #include "orchestrator.h"
@@ -153,8 +154,11 @@ static long allocs_of_sends(int n, const char *what) {
 
 int main(void) {
     printf("[-] Key path: the device list is shared, not copied per key\n");
-    char mock[] = "/tmp/hng_keypath_XXXXXX";
-    if (!mkdtemp(mock)) return 1;
+    char mock[256];
+    if (test_tmpdir(mock, sizeof(mock), "keypath") != 0) {
+        perror("test folder");
+        return 1;
+    }
     setenv("HARMONY_MOCK_DIR", mock, 1);
     char dir[300];
     snprintf(dir, sizeof(dir), "%s/data", mock);
@@ -213,9 +217,7 @@ int main(void) {
     CHECK(snap == NULL && snap2 == NULL && config_store_snapshots_held() == 0, "handles cleared, counts back to 0");
 
     config_store_invalidate_cache(); /* nothing left for LeakSanitizer */
-    char cmd[400];
-    snprintf(cmd, sizeof(cmd), "rm -rf %s", mock);
-    if (system(cmd) != 0) printf("    (could not remove %s)\n", mock);
+    CHECK(test_rmtree(mock) == 0, "test folder removed");
     if (g_failures) {
         printf("[-] %d check(s) failed\n", g_failures);
         return 1;

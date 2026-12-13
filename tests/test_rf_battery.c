@@ -7,6 +7,7 @@
  *            payload/source/rf_api.c payload/source/cJSON.c -lpthread -lm
  */
 #define _GNU_SOURCE
+#include "test_tmpdir.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,8 +42,8 @@ static void forget_memory(void) {
 
 int main(void) {
     printf("[*] RF battery restore tests...\n");
-    char dir[] = "/tmp/rf_battery_test_XXXXXX";
-    if (!mkdtemp(dir)) { perror("mkdtemp"); return 1; }
+    char dir[TEST_TMPDIR_MAX + 1]; /* the limit lets each file path below fit in path[256] */
+    if (test_tmpdir(dir, sizeof(dir), "rf_battery") != 0) { perror("test folder"); return 1; }
     g_rf_battery_cache_dir = dir;
     g_rf_time_fn = fake_time;
     g_fake_now = 1794000000;
@@ -143,9 +144,7 @@ int main(void) {
     rf_build_status_json(k2, sizeof(k2), RF_STATUS_STABLE_ONLY);
     CHECK(strcmp(k1, k2) != 0, "a new report is a change");
 
-    char cmd[300];
-    snprintf(cmd, sizeof(cmd), "rm -rf %s", dir);
-    if (system(cmd) != 0) { /* nothing to do */ }
+    CHECK(test_rmtree(dir) == 0, "test folder removed");
     if (g_failures) { printf("[-] %d RF battery checks failed\n", g_failures); return 1; }
     printf("[+] All RF battery restore checks passed\n");
     return 0;
