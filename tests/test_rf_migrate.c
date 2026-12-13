@@ -1,5 +1,6 @@
 /* rf_migrate_legacy_names_in(): Hub files of builds before the elite -> remote rename.
  * Build: gcc -Wall -O2 -Ipayload/source tests/test_rf_migrate.c payload/source/rf_state.c */
+#include "test_tmpdir.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,8 +30,11 @@ static int gone(const char *dir, const char *name) {
 
 int main(void) {
     printf("[*] Hub legacy name migration tests...\n");
-    char h[] = "/tmp/rf_migrate_h_XXXXXX", c[] = "/tmp/rf_migrate_c_XXXXXX";
-    if (!mkdtemp(h) || !mkdtemp(c)) { perror("mkdtemp"); return 1; }
+    char h[256], c[256];
+    if (test_tmpdir(h, sizeof(h), "rf_migrate_h") != 0 || test_tmpdir(c, sizeof(c), "rf_migrate_c") != 0) {
+        perror("test folder");
+        return 1;
+    }
     put(h, "elite_slot1_version.json", "v1"); put(h, "elite_slot1_config.json", "c1");
     put(h, "elite_slot2_version.json", "v2"); put(h, "elite_ui.ota.gz", "img"); put(h, "elite_ui.version", "2.3.0");
     put(c, "elite_ui.ota.gz", "cimg");
@@ -46,8 +50,8 @@ int main(void) {
     CHECK(is(h, "remote_slot2_config.json", "new-c2") && is(h, "elite_slot2_config.json", "old-c2"), "an existing new file is not replaced");
     CHECK(is(h, "remote_slot1_map.json", "map"), "the button map is not touched");
     CHECK(rf_migrate_legacy_names_in(h, c) == 0, "a second run moves nothing");
-    char cmd[128]; snprintf(cmd, sizeof(cmd), "rm -rf %s %s", h, c);
-    if (system(cmd) != 0) { /* nothing */ }
+    int rm_h = test_rmtree(h), rm_c = test_rmtree(c);
+    CHECK(rm_h == 0 && rm_c == 0, "test folders removed");
     if (g_failures) { printf("[-] %d migration checks failed\n", g_failures); return 1; }
     printf("[+] All Hub legacy name migration checks passed\n");
     return 0;

@@ -9,6 +9,7 @@
  *   without installing; after an installed update it is left to the remote's own request.
  * BASE_CONTROL builds it against a tree without the fix (stubs for the new calls). */
 #undef main
+#include "test_tmpdir.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -101,9 +102,11 @@ int main(int argc, char **argv) {
     if (socketpair(AF_UNIX, SOCK_SEQPACKET, 0, sv) != 0) return 1;
     g_rf_fd = sv[0];
     s_radio = sv[1];
-    char dir[96], path[128];
-    snprintf(dir, sizeof(dir), "/tmp/test_rf_push_again_%d", (int)getpid());
-    mkdir(dir, 0700);
+    char dir[256], path[300];
+    if (test_tmpdir(dir, sizeof(dir), "rf_push_again") != 0) {
+        perror("test folder");
+        return 1;
+    }
     snprintf(path, sizeof(path), "%s/rf_slot_map.txt", dir);
     g_rf_slot_map_path = path;
     g_rf_version_dir = dir;
@@ -167,9 +170,7 @@ int main(int argc, char **argv) {
     uint8_t link[7] = {0x10, 0x02, 0x41, 0x04, 0x00, 0x00, 0x00};
     put(link, sizeof(link));
     pthread_join(rx, NULL);
-    char cmd[160];
-    snprintf(cmd, sizeof(cmd), "rm -rf %s", dir);
-    if (system(cmd) != 0) printf("  could not remove %s\n", dir);
+    CHECK(test_rmtree(dir) == 0, "test folder %s removed", dir);
     printf("%s\n", s_failures ? "[-] test_rf_push_again FAILED" : "[+] test_rf_push_again passed");
     return s_failures ? 1 : 0;
 }

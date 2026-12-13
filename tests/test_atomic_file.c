@@ -1,5 +1,6 @@
 /* atomic_file.h: the file is the old or the new content, never cut, and failures are reported.
  * A file size limit (RLIMIT_FSIZE, SIGXFSZ ignored) stands in for a full flash. */
+#include "test_tmpdir.h"
 #include "atomic_file.h"
 
 #include <dirent.h>
@@ -49,10 +50,13 @@ static int entries(const char *dir) {
 }
 
 int main(void) {
-    char dir[] = "/tmp/atomic_file_testXXXXXX";
-    char path[128];
+    char dir[256];
+    char path[320];
     printf("[-] atomic_file_write\n");
-    if (!mkdtemp(dir)) return 1;
+    if (test_tmpdir(dir, sizeof(dir), "atomic_file") != 0) {
+        perror("test folder");
+        return 1;
+    }
     snprintf(path, sizeof(path), "%s/devices.json", dir);
 
     CHECK(atomic_file_write_str(path, "old content\n") == 0, "new file written");
@@ -92,7 +96,7 @@ int main(void) {
     CHECK(atomic_file_write_str(path, "x") == -1, "missing directory reported");
 
     printf("[-] symbolic link written through\n");
-    char real[128], link[128];
+    char real[320], link[320];
     snprintf(real, sizeof(real), "%s/real.conf", dir);
     snprintf(link, sizeof(link), "%s/link.conf", dir);
     CHECK(atomic_file_write_str(real, "target\n") == 0 && symlink(real, link) == 0, "link made");
@@ -102,7 +106,7 @@ int main(void) {
     CHECK(read_eq(real, "through\n"), "target got the new content");
 
     printf("[-] atomic_file_write_pair\n");
-    char first[128], second[128];
+    char first[320], second[320];
     snprintf(first, sizeof(first), "%s/wpa.conf", dir);
     snprintf(second, sizeof(second), "%s/wpa.ath0.conf", dir);
     CHECK(atomic_file_write_pair(first, second, "net=1\n", 16384) == 0 &&
@@ -110,13 +114,12 @@ int main(void) {
     snprintf(second, sizeof(second), "%s/missing_dir/wpa.ath0.conf", dir);
     CHECK(atomic_file_write_pair(first, second, "net=2\n", 16384) == -1, "second write failing reported");
     CHECK(read_eq(first, "net=1\n"), "first file back to its old content");
-    char fresh[128];
+    char fresh[320];
     snprintf(fresh, sizeof(fresh), "%s/fresh.conf", dir);
     CHECK(atomic_file_write_pair(fresh, second, "net=3\n", 16384) == -1 && access(fresh, F_OK) != 0,
           "first file that did not exist is removed again");
 
-    snprintf(path, sizeof(path), "rm -rf %s", dir);
-    if (system(path) != 0) return 1;
+    CHECK(test_rmtree(dir) == 0, "test folder removed");
     if (failed) {
         printf("atomic_file: %d FAILED\n", failed);
         return 1;

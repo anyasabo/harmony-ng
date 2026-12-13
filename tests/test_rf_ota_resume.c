@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "test_tmpdir.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -343,9 +344,10 @@ int main(void) {
         assert(GONE(initd, "rcS.local.new") && GONE(data, "init.sh.new"));
 #undef READ_BACK
 #undef GONE
-        char cmd[200];
-        snprintf(cmd, sizeof(cmd), "rm -rf '%s'", root);
-        assert(system(cmd) == 0);
+        if (test_rmtree(root) != 0) {
+            perror(root);
+            return 1;
+        }
         printf("[+] Step 8 passed: boot hook and scripts staged all or none, switched by rename, old kept as .bak\n");
     }
 
