@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "cJSON.h"
+/* run_argv_limited(), run_argv_capture() and RUN_*: moved to run_argv.c, used here too */
+#include "run_argv.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -31,17 +33,6 @@ int get_client_ip(int fd, char *ip_buf, size_t buf_len);
 int http_header_value(const char *req, const char *name, char *out, size_t out_len);
 int http_origin_is_allowed(const char *origin, const char *host);
 int http_request_is_cross_site(const char *req);
-/* Runs argv[0] without a shell and waits for it, but kills it as soon as watch_path is larger
- * than max_bytes or max_ms have passed. Returns the exit status, -1 when it could not run,
- * RUN_TOO_BIG or RUN_TOO_SLOW. */
-#define RUN_TOO_BIG (-2)
-#define RUN_TOO_SLOW (-3)
-int run_argv_limited(char *const argv[], const char *watch_path, long max_bytes, unsigned int max_ms);
-/* Runs argv[0] without a shell (stdin and stderr on /dev/null) and keeps what it writes to
- * stdout in buf (at most size - 1 bytes, always terminated; the rest is read and dropped). A
- * program still running after max_ms is killed and buf keeps what came before. Returns the exit
- * status, -1 when it could not run, or RUN_TOO_SLOW. */
-int run_argv_capture(char *const argv[], char *buf, size_t size, unsigned int max_ms);
 /* hub_fetch (hub_fetch.c): the Hub's one TLS client, dynamic against libbearssl.so.0. The
  * stock ld-uClibc ignores rpath: hub_daemon and hub_rf set LD_LIBRARY_PATH=HUB_FETCH_LIB_DIR at
  * start, so every program they run finds the library. */

@@ -38,7 +38,7 @@ SAMPLE_CONFIG = os.path.join(TESTS_DIR, "fixtures", "ha", "sample_config")
 # Sources of the host build of hub_daemon (keep in sync with build/compile_all.sh;
 # tests/run_tests.sh builds through build_hub_daemon_test)
 HUB_DAEMON_SOURCES = [
-    "hub_daemon.c", "http_server.c", "http_util.c", "http_auth.c", "http_api_auth.c",
+    "hub_daemon.c", "http_server.c", "http_util.c", "run_argv.c", "http_auth.c", "http_api_auth.c",
     "http_api_activities.c", "http_api_devices.c", "http_api_commands.c",
     "http_api_custom_icons.c", "icon_pack.c", "http_api_network.c", "hub_network_util.c", "wifi_config.c",
     "http_api_remotes.c", "http_api_ota.c", "http_api_backup.c", "http_api_system.c",

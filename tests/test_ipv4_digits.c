@@ -4,7 +4,7 @@
  * -fsanitize=signed-integer-overflow -fno-sanitize-recover=all, so an overflow ends the test.
  *
  * Build: gcc -Wall -O2 -fsanitize=signed-integer-overflow -fno-sanitize-recover=all \
- *            -Ipayload/source tests/test_ipv4_digits.c payload/source/http_util.c payload/source/cJSON.c
+ *            -Ipayload/source tests/test_ipv4_digits.c payload/source/http_util.c payload/source/run_argv.c payload/source/cJSON.c
  */
 #include <stdio.h>
 #include "http_util.h"
