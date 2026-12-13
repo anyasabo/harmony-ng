@@ -389,15 +389,16 @@ void ota_update_state_init(void) {
     if (strcmp(state, "restarting") == 0) unlink(harmony_tmp_path(path, sizeof(path), UPDATE_STATE_NAME));
 }
 
-/* state=running for an apply this daemon starts, with its run id, on the uptime clock */
+/* state=running for an apply this daemon starts, with its run id, on the uptime clock.
+ * In one step (a rename), as update.sh writes it: the state watcher (state_watch.c) wakes on
+ * each write in the RAM folder, also on the flag written just before, and read a state file that
+ * fopen("w") had just emptied, so it pushed "running" without update_run. */
 static void write_running_state(const char *run) {
-    char path[HARMONY_TMP_PATH_MAX];
-    FILE *sf = fopen(harmony_tmp_path(path, sizeof(path), UPDATE_STATE_NAME), "w");
-    if (!sf) return;
+    char path[HARMONY_TMP_PATH_MAX], text[UPDATE_RUN_MAX + 64];
     long up = uptime_secs();
-    fprintf(sf, "state=running\nrun=%s\n", run);
-    if (up >= 0) fprintf(sf, "since=%ld\n", up);
-    fclose(sf);
+    int n = snprintf(text, sizeof(text), "state=running\nrun=%s\n", run);
+    if (up >= 0) snprintf(text + n, sizeof(text) - (size_t)n, "since=%ld\n", up);
+    atomic_file_write_str(harmony_tmp_path(path, sizeof(path), UPDATE_STATE_NAME), text);
 }
 
 /* updating, update_state, update_run (whenever the state file names the apply: running,
