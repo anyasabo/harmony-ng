@@ -10,6 +10,8 @@
 #include <linux/input.h>
 #include <stdint.h>
 #include <assert.h>
+#include <dlfcn.h>
+#include <errno.h>
 
 int main(void) {
     printf("[*] Running Mock Hardware Low-Level Verification...\n");
@@ -89,6 +91,39 @@ int main(void) {
     fputs("1\n", fbk);
     fclose(fbk);
     printf("[+] Sysfs virtualization verified successfully!\n");
+
+    /* 4. The flush calls stay in the process, as with eatmydata. A global sync() waits for the
+     * dirty pages of every file system of the host. With other jobs on the disk it took up to 66 s,
+     * and an import that calls it did not answer within the 3 s of its test. */
+    printf("[-] Testing sync, syncfs, fsync and fdatasync interposition...\n");
+    static const char *const flush_calls[] = { "sync", "syncfs", "fsync", "fdatasync" };
+    for (size_t i = 0; i < sizeof(flush_calls) / sizeof(flush_calls[0]); i++) {
+        Dl_info di;
+        void *fn = dlsym(RTLD_DEFAULT, flush_calls[i]);
+        assert(fn != NULL && dladdr(fn, &di) != 0 && di.dli_fname != NULL);
+        if (strstr(di.dli_fname, "libmock_hardware") == NULL) {
+            fprintf(stderr, "[!] %s resolves to %s, not to the mock library\n", flush_calls[i], di.dli_fname);
+            return 1;
+        }
+    }
+    /* A regular file, as in the product code: the kernel gives EINVAL for /dev/null or a pipe,
+     * and the mock does not copy that */
+    char sync_path[] = "/tmp/hng_mock_sync_XXXXXX";
+    int sfd = mkstemp(sync_path);
+    assert(sfd >= 0);
+    unlink(sync_path);
+    sync();
+    int rc_syncfs = syncfs(sfd), rc_fsync = fsync(sfd), rc_fdatasync = fdatasync(sfd);
+    assert(rc_syncfs == 0 && rc_fsync == 0 && rc_fdatasync == 0);
+    close(sfd);
+    /* a closed descriptor still fails with EBADF, as in the kernel */
+    errno = 0;
+    int rc_closed = fsync(sfd), err_closed = errno;
+    assert(rc_closed == -1 && err_closed == EBADF);
+    errno = 0;
+    rc_closed = syncfs(sfd); err_closed = errno;
+    assert(rc_closed == -1 && err_closed == EBADF);
+    printf("[+] Flush calls stay in the process\n");
 
     printf("\n[+] ALL MOCK HARDWARE LOW-LEVEL CHECKS PASSED!\n");
     return 0;

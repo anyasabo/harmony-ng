@@ -874,3 +874,20 @@ int chmod(const char *path, mode_t mode) {
     }
     return real_chmod(target, mode);
 }
+
+/* The flush calls do not reach the kernel, as with eatmydata (https://www.flamingspork.com/projects/libeatmydata/).
+ * A test cannot lose power, so a flush only makes it slower. A global sync() also waits for the
+ * dirty pages of every file system of the host: with other jobs on the disk it took up to 66 s,
+ * and a daemon that calls it in a request (the backup import) did not answer within the time
+ * of its test. A descriptor that is not open still gives EBADF, as the kernel does. A descriptor
+ * that cannot sync (a pipe, /dev/null) gives 0 here and EINVAL in the kernel: the product code
+ * flushes only regular files. */
+static int mock_flush_fd(int fd) {
+    if (fcntl(fd, F_GETFD) == -1) return -1; /* errno is EBADF */
+    return 0;
+}
+
+void sync(void) {}
+int syncfs(int fd) { return mock_flush_fd(fd); }
+int fsync(int fd) { return mock_flush_fd(fd); }
+int fdatasync(int fd) { return mock_flush_fd(fd); }
