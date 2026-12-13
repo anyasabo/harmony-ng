@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include "test_tmpdir.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -60,6 +61,15 @@ static void send_icon(const char *id, size_t id_len, const uint8_t *data, size_t
 static int file_exists(const char *path) {
     struct stat st;
     return stat(path, &st) == 0;
+}
+
+/* a + b in buf. If the result does not fit, stop the test: a cut path must not reach test_rmtree() */
+static void join_path(char *buf, size_t n, const char *a, const char *b) {
+    int len = snprintf(buf, n, "%s%s", a, b);
+    if (len < 0 || (size_t)len >= n) {
+        fprintf(stderr, "[-] path too long: %s%s\n", a, b);
+        exit(1);
+    }
 }
 
 int main(void) {
@@ -1021,9 +1031,28 @@ int main(void) {
     /* Custom icons over RF: the id becomes part of file names, so only [A-Za-z0-9_-] (1..19)
      * passes, and the file is copied without a shell. */
     {
-        int rc = system("rm -rf /tmp/harmony_mock/data/assets /tmp/harmony_mock/data/etc /tmp/hng_m; "
-                        "mkdir -p /tmp/harmony_mock/data/assets/custom /tmp/harmony_mock/data/etc");
+        /* The mock library maps /data/... to $HARMONY_MOCK_DIR/data/... (default /tmp/harmony_mock,
+         * tests/mock_hardware/mock_hardware.c). */
+        const char *mock = getenv("HARMONY_MOCK_DIR");
+        if (!mock || !mock[0]) mock = "/tmp/harmony_mock";
+        char assets[512], custom[512], etc[512], etc_x[512], cwd[4096], shell_dir[256];
+        join_path(assets, sizeof(assets), mock, "/data/assets");
+        join_path(custom, sizeof(custom), assets, "/custom");
+        join_path(etc, sizeof(etc), mock, "/data/etc");
+        join_path(etc_x, sizeof(etc_x), etc, "/x.png");
+        int rc = test_rmtree(assets) | test_rmtree(etc);
         assert(rc == 0);
+        rc = test_mkdirs(custom, 0755) | test_mkdirs(etc, 0755);
+        assert(rc == 0);
+        /* The shell id below names a relative file: it runs here, in a folder of this run only */
+        if (!getcwd(cwd, sizeof(cwd))) {
+            perror("getcwd");
+            return 1;
+        }
+        if (test_enter_tmpdir(shell_dir, sizeof(shell_dir), "mock_ui_icon") != 0) {
+            perror("test folder");
+            return 1;
+        }
         uint8_t png[50];
         for (size_t i = 0; i < sizeof(png); i++) png[i] = (uint8_t)(i * 7 + 1);
 
@@ -1037,14 +1066,15 @@ int main(void) {
         assert(!file_exists("/data/assets/custom/42.png.tmp"));
         printf("[+] Custom icon with a plain id saved (activity_42.png and 42.png)\n");
 
-        const char *shell_id = ";touch /tmp/hng_m;#"; /* 19 characters, as in the advisory */
+        /* A relative file name: the advisory id has 19 characters, the limit, so no temp folder path fits */
+        const char *shell_id = ";touch hng_m_icon;#"; /* 19 characters, as in the advisory */
         send_icon(shell_id, strlen(shell_id) + 1, png, sizeof(png), 30);
-        assert(!file_exists("/tmp/hng_m"));
+        assert(!file_exists("hng_m_icon"));
         assert(g_icon_rx_file == NULL);
         printf("[+] Icon id with shell characters refused, nothing run\n");
 
         send_icon("../../etc/x", 12, png, sizeof(png), 40);
-        assert(!file_exists("/tmp/harmony_mock/data/etc/x.png") && !file_exists("/data/etc/x.png"));
+        assert(!file_exists(etc_x) && !file_exists("/data/etc/x.png"));
         assert(g_icon_rx_file == NULL);
         printf("[+] Icon id with a path refused, nothing written outside assets/custom\n");
 
@@ -1082,8 +1112,12 @@ int main(void) {
         assert(g_icon_rx_file == NULL && !file_exists("/data/assets/custom/big.png"));
         assert(!file_exists("/tmp/custom_icon_rx.tmp"));
         printf("[+] Icon larger than %d bytes dropped while receiving\n", RF_ICON_MAX_BYTES);
-        rc = system("rm -rf /tmp/harmony_mock/data/assets /tmp/harmony_mock/data/etc /tmp/hng_m");
-        (void)rc;
+        if (chdir(cwd) != 0) {
+            perror(cwd);
+            return 1;
+        }
+        rc = test_rmtree(shell_dir) | test_rmtree(assets) | test_rmtree(etc);
+        assert(rc == 0);
     }
 
     free(g_fb_mem);
