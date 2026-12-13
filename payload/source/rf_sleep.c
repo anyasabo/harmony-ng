@@ -6,6 +6,7 @@
 #include "rf_sleep.h"
 #include "rf_spi.h"
 #include "sleep_timer.h"  /* SLEEP_TIMER_ERR_OTHER_ACTIVITY */
+#include "harmony_tmp.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -140,7 +141,7 @@ void rf_sleep_request(const rf_frame_t *f) {
 }
 
 /* ── The remotes' status bar icon: the state sent to every remote that shows it ──
- * The daemon writes RF_SLEEP_STATE_FILE while a timer runs and removes it when none does.
+ * The daemon writes its sleep timer file while a timer runs and removes it when none does.
  * rf_sleep_poll() reads it from the activity sync loop; a change goes to each slot whose remote
  * reports RF_CAP_SLEEP_TIMER, unasked. A remote that does not acknowledge (asleep) gets it again
  * the next time it is heard (rf_sleep_remote_heard). */
@@ -152,7 +153,7 @@ typedef struct {
 } sleep_file_state_t;
 
 static pthread_mutex_t s_notify_lock = PTHREAD_MUTEX_INITIALIZER;
-static const char *s_state_path = RF_SLEEP_STATE_FILE;
+static const char *s_state_path;                             /* NULL: the RAM file (harmony_tmp.h) */
 static sleep_file_state_t s_cur;                             /* the file as last read */
 static sleep_file_state_t s_sent[MAX_PAIRED_REMOTES + 1];    /* what each slot acknowledged */
 static int s_known[MAX_PAIRED_REMOTES + 1];                  /* s_sent is what the remote shows */
@@ -162,7 +163,7 @@ static int s_polled;
 
 void rf_sleep_set_state_file(const char *path) {
     pthread_mutex_lock(&s_notify_lock);
-    s_state_path = path ? path : RF_SLEEP_STATE_FILE;
+    s_state_path = path;
     memset(&s_cur, 0, sizeof(s_cur));
     memset(s_sent, 0, sizeof(s_sent));
     memset(s_known, 0, sizeof(s_known));
@@ -188,7 +189,8 @@ uint8_t rf_sleep_status_from_state(const char *line, long long now, uint16_t *mi
 static void read_state(sleep_file_state_t *st, char *line, size_t len) {
     memset(st, 0, sizeof(*st));
     line[0] = '\0';
-    FILE *f = fopen(s_state_path, "r");
+    char path[HARMONY_TMP_PATH_MAX];
+    FILE *f = fopen(s_state_path ? s_state_path : harmony_tmp_path(path, sizeof(path), HARMONY_TMP_SLEEP_TIMER), "r");
     if (!f) return;
     if (!fgets(line, (int)len, f)) line[0] = '\0';
     fclose(f);

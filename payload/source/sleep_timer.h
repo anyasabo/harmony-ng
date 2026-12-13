@@ -19,6 +19,7 @@
  * sleep_timer_tick() and the event sink run on the main loop.
  */
 
+#include <stddef.h>
 #include <stdint.h>
 #include "cJSON.h"
 #include "hub_events.h"
@@ -55,12 +56,13 @@ void sleep_timer_tick(void);
 /* Event bus sink: cancels the timer when its activity stops or another one starts */
 void sleep_timer_event_sink(const hub_event_t *ev, void *user);
 
-/* The file hub_rf reads to tell the remotes: "<endsAt> <activity>\n" while a timer runs (endsAt
- * in Unix seconds), removed when none runs. Tests point it elsewhere (NULL: no file). */
-/* "<end> <activity>" while a timer runs, the end in CLOCK_MONOTONIC seconds (the clock every
- * process shares, which a wall-clock step such as the first SNTP sync does not move) */
-#define SLEEP_TIMER_STATE_FILE "/tmp/sleep_timer"
+/* The file hub_rf reads to tell the remotes, removed when no timer runs: "<end> <activity>"
+ * while a timer runs, the end in CLOCK_MONOTONIC seconds (the clock every process shares, which
+ * a wall-clock step such as the first SNTP sync does not move). HARMONY_TMP_SLEEP_TIMER in RAM
+ * (harmony_tmp.h); tests point it elsewhere (NULL: no file). sleep_timer_state_file() gives the
+ * path in use, in buf for the RAM file (NULL: none). */
 void sleep_timer_set_state_file(const char *path);
+const char *sleep_timer_state_file(char *buf, size_t sz);
 
 /* Tests: the clock in milliseconds (NULL restores CLOCK_MONOTONIC) and a reset of the state */
 void sleep_timer_set_clock(uint64_t (*now_ms)(void));

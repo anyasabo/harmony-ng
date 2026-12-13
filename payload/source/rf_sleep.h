@@ -16,9 +16,9 @@ void rf_sleep_request(const rf_frame_t *f);
  * of /api/sleep-timer (separate for the tests) */
 uint8_t rf_sleep_status_from_http(int http_status, const char *body, uint16_t *minutes_left);
 
-/* The remotes' status bar icon: the daemon's sleep_timer.h SLEEP_TIMER_STATE_FILE,
- * "<end> <activity>" while a timer runs, the end in CLOCK_MONOTONIC seconds */
-#define RF_SLEEP_STATE_FILE "/tmp/sleep_timer"
+/* The remotes' status bar icon: the daemon's sleep timer file (sleep_timer.h,
+ * HARMONY_TMP_SLEEP_TIMER in harmony_tmp.h), "<end> <activity>" while a timer runs, the end in
+ * CLOCK_MONOTONIC seconds */
 
 /* From the activity sync loop: a change of the timer goes, unasked, to every remote that reports
  * RF_CAP_SLEEP_TIMER (RF_MSG_SLEEP_STATUS, acknowledged) */
@@ -36,7 +36,7 @@ uint8_t rf_sleep_status_from_state(const char *line, long long now, uint16_t *mi
  * (dropped when it is not a plain id). Separate for the tests. */
 void rf_sleep_request_body(uint16_t minutes, const char *activity, char *out, size_t len);
 
-/* Tests: another state file, and everything sent forgotten */
+/* Tests: another state file (NULL: the RAM file again), and everything sent forgotten */
 void rf_sleep_set_state_file(const char *path);
 
 #ifdef __cplusplus

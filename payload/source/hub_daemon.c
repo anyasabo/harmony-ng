@@ -23,6 +23,7 @@
 #include "http_api_remotes.h"
 #include "http_api_ota.h"
 #include "hub_key_channel.h"
+#include "harmony_tmp.h"
 #include "harmony_version.h"
 #include "wifi_config.h"
 #include "http_util.h"
@@ -289,7 +290,9 @@ int main(int argc, char **argv) {
         fprintf(stderr, "[-] Could not subscribe the Logitech shim sink to the event bus\n");
     }
     /* A timer does not survive a restart: no state left for hub_rf to show on the remotes */
-    unlink(SLEEP_TIMER_STATE_FILE);
+    char sleep_buf[HARMONY_TMP_PATH_MAX];
+    const char *sleep_file = sleep_timer_state_file(sleep_buf, sizeof(sleep_buf));
+    if (sleep_file) unlink(sleep_file);
     /* The sleep timer ends with its activity (a stop, or another activity started) */
     if (hub_events_subscribe(sleep_timer_event_sink, NULL) != 0) {
         fprintf(stderr, "[-] Could not subscribe the sleep timer to the event bus\n");

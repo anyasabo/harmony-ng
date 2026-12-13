@@ -1,6 +1,7 @@
 #include "sleep_timer.h"
 #include "orchestrator.h"
 #include "atomic_file.h"
+#include "harmony_tmp.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -22,10 +23,18 @@ static uint64_t monotonic_ms(void) {
 }
 
 static uint64_t (*g_now_ms)(void) = monotonic_ms;
-static const char *g_state_file = SLEEP_TIMER_STATE_FILE;
+/* The RAM file (harmony_tmp.h) unless a test sets another one or none */
+static const char *g_state_file;
+static int g_state_file_set;
 
 void sleep_timer_set_state_file(const char *path) {
     g_state_file = path;
+    g_state_file_set = 1;
+}
+
+const char *sleep_timer_state_file(char *buf, size_t sz) {
+    if (g_state_file_set) return g_state_file;
+    return harmony_tmp_path(buf, sz, HARMONY_TMP_SLEEP_TIMER);
 }
 
 void sleep_timer_set_clock(uint64_t (*now_ms)(void)) {
@@ -65,15 +74,17 @@ static cJSON *state_locked(void) {
  * while a timer runs, no file while none does; the end is the monotonic deadline in seconds,
  * so a wall-clock step between this write and hub_rf's read does not move it; g_lock held */
 static void write_state_file_locked(void) {
-    if (!g_state_file) return;
+    char buf[HARMONY_TMP_PATH_MAX];
+    const char *path = sleep_timer_state_file(buf, sizeof(buf));
+    if (!path) return;
     if (!g_active) {
-        unlink(g_state_file);
+        unlink(path);
         return;
     }
     char line[64];
     snprintf(line, sizeof(line), "%llu %s\n", (unsigned long long)((g_deadline_ms + 999) / 1000), g_activity);
-    if (atomic_file_write_str(g_state_file, line) != 0) {
-        fprintf(stderr, "[-] Sleep timer: could not write %s\n", g_state_file);
+    if (atomic_file_write_str(path, line) != 0) {
+        fprintf(stderr, "[-] Sleep timer: could not write %s\n", path);
     }
 }
 
