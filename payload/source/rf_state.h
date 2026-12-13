@@ -183,9 +183,9 @@ int rf_migrate_legacy_names_in(const char *harmony_dir, const char *cache_dir);
 void rf_migrate_legacy_names(void); /* /data/harmony and /cache */
 
 /* The last battery report per slot, kept in RAM across hub_rf and hub_daemon restarts
- * (<dir>/hub_rf_battery_slot<N>.json, dir /tmp; never on flash): a restart shows the last value
- * with "restored": true until the remote reports again, instead of a 0 % placeholder. A reboot
- * empties /tmp: values are unknown until the remote's first report. */
+ * (<dir>/hub_rf_battery_slot<N>.json; dir NULL: the RAM folder of harmony_tmp.h, never on flash):
+ * a restart shows the last value with "restored": true until the remote reports again, instead of
+ * a 0 % placeholder. A reboot empties /tmp: values are unknown until the remote's first report. */
 extern const char *g_rf_battery_cache_dir;
 extern const char *g_rf_version_dir;
 /* Wall clock used for reported_at (time() in the firmware; the tests replace it) */

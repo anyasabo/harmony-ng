@@ -1,4 +1,5 @@
 #include "hub_ntp.h"
+#include "harmony_tmp.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,10 +33,17 @@
 #define UNCONFIRMED_MAX_YEARS 5
 #define SNTP_MAX_SERVERS 8
 /* Present while the clock holds a time that one server alone gave (RAM only, gone at reboot
- * with the clock itself): shared by hub_sntp at boot and hub_daemon's rounds. */
-#ifndef SNTP_UNCONFIRMED_FILE
-#define SNTP_UNCONFIRMED_FILE "/tmp/hub_sntp_unconfirmed"
+ * with the clock itself): shared by hub_sntp at boot and hub_daemon's rounds. In the RAM folder
+ * (harmony_tmp.h); a unit test gives its own file with -DSNTP_UNCONFIRMED_FILE. */
+static const char *sntp_unconfirmed_path(char *buf, size_t sz) {
+#ifdef SNTP_UNCONFIRMED_FILE
+    (void)buf;
+    (void)sz;
+    return SNTP_UNCONFIRMED_FILE;
+#else
+    return harmony_tmp_path(buf, sz, "hub_sntp_unconfirmed");
 #endif
+}
 
 struct ntp_packet {
     uint8_t li_vn_mode;
@@ -219,15 +227,17 @@ static int sntp_query_single(const char *host, struct sntp_answer *ans) {
 /* The clock holds a time that one server alone gave while it was not set: the next rounds
  * look for a second server, and small corrections do not count as that check. */
 static int sntp_unconfirmed(void) {
-    return access(SNTP_UNCONFIRMED_FILE, F_OK) == 0;
+    char path[HARMONY_TMP_PATH_MAX];
+    return access(sntp_unconfirmed_path(path, sizeof(path)), F_OK) == 0;
 }
 
 static void sntp_set_unconfirmed(int on) {
+    char path[HARMONY_TMP_PATH_MAX];
     if (!on) {
-        unlink(SNTP_UNCONFIRMED_FILE);
+        unlink(sntp_unconfirmed_path(path, sizeof(path)));
         return;
     }
-    int fd = open(SNTP_UNCONFIRMED_FILE, O_WRONLY | O_CREAT, 0644);
+    int fd = open(sntp_unconfirmed_path(path, sizeof(path)), O_WRONLY | O_CREAT, 0644);
     if (fd >= 0) close(fd);
 }
 

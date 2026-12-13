@@ -6,6 +6,7 @@
 #include "rf_slot_table.h"
 #include "ota_source.h"
 #include "harmony_version.h"
+#include "harmony_tmp.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,7 +39,7 @@ int g_debug_logging = 0;
 
 remote_battery_t g_remote_batteries[MAX_PAIRED_REMOTES];
 
-const char *g_rf_battery_cache_dir = "/tmp";
+const char *g_rf_battery_cache_dir; /* NULL: the RAM folder (harmony_tmp.h) */
 /* Where remote_slot<N>_version.json lives (a test points it elsewhere) */
 const char *g_rf_version_dir = "/data/harmony";
 time_t (*g_rf_time_fn)(time_t *) = time;
@@ -113,7 +114,8 @@ uint64_t get_monotonic_ms(void) {
 }
 
 static void battery_cache_path(int slot, char *out, size_t len) {
-    snprintf(out, len, "%s/hub_rf_battery_slot%d.json", g_rf_battery_cache_dir, slot);
+    snprintf(out, len, "%s/hub_rf_battery_slot%d.json",
+             g_rf_battery_cache_dir ? g_rf_battery_cache_dir : harmony_tmp_dir(), slot);
 }
 
 static int64_t wall_now(void) {

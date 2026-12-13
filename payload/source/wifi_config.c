@@ -10,6 +10,7 @@
 #include "wpa_conf.h"
 #include "http_util.h"
 #include "atomic_file.h"
+#include "harmony_tmp.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -33,6 +34,9 @@ const char *wifi_config_path(const char *path, char *buf, size_t len) {
         snprintf(buf, len, "%s%s", root, path);
         return buf;
     }
+    /* No test root: a RAM file (the lock, the adapter mark) goes to the daemon's own folder
+     * (harmony_tmp.h), so test daemons that run at the same time do not share the lock */
+    if (strncmp(path, "/tmp/", 5) == 0 && buf && len) return harmony_tmp_path(buf, len, path + 5);
 #endif
     (void)buf;
     (void)len;

@@ -140,7 +140,8 @@ int wifi_usb_setup_setting(const char *conf_path);
  * default). On, build/kernel6/rc.sh looks for a USB Wi-Fi adapter at boot and uses it. */
 int wifi_usb_adapter_setting(const char *conf_path);
 
-/* A path of the list above; test builds (TEST_HARNESS) put it under $HARMONY_WIFI_ROOT */
+/* A path of the list above; test builds (TEST_HARNESS) put it under $HARMONY_WIFI_ROOT, and
+ * without it a /tmp file in the RAM folder of harmony_tmp.h */
 const char *wifi_config_path(const char *path, char *buf, size_t len);
 
 #ifdef __cplusplus

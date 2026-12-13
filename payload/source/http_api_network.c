@@ -299,7 +299,9 @@ int http_api_network_handle(int client_fd, const char *method, const char *clean
         cJSON_AddBoolToObject(cfg, "usb_wifi_setup", usb_wifi);
         /* USB Wi-Fi adapter (build/kernel6/rc.sh): the switch, and whether one is in use */
         cJSON_AddBoolToObject(cfg, "usb_wifi_adapter", wifi_usb_adapter_setting(config_store_path("ethernet.conf")));
-        cJSON_AddBoolToObject(st, "wifi_usb_adapter", access("/tmp/harmony_wifi_adapter", F_OK) == 0);
+        char mark[256];
+        cJSON_AddBoolToObject(st, "wifi_usb_adapter",
+                              access(wifi_config_path(WIFI_ADAPTER_MARK_PATH, mark, sizeof(mark)), F_OK) == 0);
         /* the networks kept after the Hub's own one (wifi_config.c), joined when that one is gone */
         char fallbacks[7][WIFI_SSID_TXT_MAX];
         int nfb = wifi_config_fallbacks(fallbacks, 7);

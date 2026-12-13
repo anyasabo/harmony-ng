@@ -79,6 +79,9 @@ class CoSimulationRunner:
         self.rf_router = CC2544VirtualRouter(MOCK_BASE)
         self.hub_proc = None
         self.port = None  # the daemon's port, from its --port-file
+        # the daemon's /tmp (HARMONY_TEST_TMP_DIR, payload/source/harmony_tmp.h): its own, so a run
+        # at the same time does not share the I2S lock or the hub_btstack command file
+        self.tmp_dir = tempfile.mkdtemp(prefix="cosim_tmp_", dir="/tmp")
         self.hub_log_path = os.path.join(BUILD_DIR, "co_sim_hub_daemon.log")
         self.passed = 0
         self.failed = 0
@@ -160,6 +163,7 @@ class CoSimulationRunner:
         env = os.environ.copy()
         env["HARMONY_MOCK_DIR"] = MOCK_BASE
         env["HARMONY_MOCK_ROLE"] = "hub"
+        env["HARMONY_TEST_TMP_DIR"] = self.tmp_dir
         libmock = MOCK_LIB
         if os.path.exists(libmock):
             env["LD_PRELOAD"] = libmock
@@ -211,7 +215,7 @@ class CoSimulationRunner:
 
         # 3b. Forget the BLE remote: the command reaches hub_btstack, the map loses its address
         print("[-] Step 2b: Forgetting the pinned BLE remote...")
-        cmd_file = "/tmp/hub_btstack_cmd"
+        cmd_file = os.path.join(self.tmp_dir, "hub_btstack_cmd")
         map_path = os.path.join(MOCK_BASE, "data", "harmony", "bt_remote_map.json")
         try:
             os.makedirs(os.path.dirname(map_path), exist_ok=True)
@@ -313,7 +317,7 @@ class CoSimulationRunner:
 
             with open(rx_path, "wb") as f:
                 f.write(ir_rx_bitstream(sirc))
-            with open("/tmp/harmony_i2s.lock", "a+") as lk:
+            with open(os.path.join(self.tmp_dir, "harmony_i2s.lock"), "a+") as lk:
                 fcntl.flock(lk, fcntl.LOCK_EX)  # an IR send holds the I2S hardware
                 st, cap = self.http_post_status("/api/capture", {"timeout": 1})
                 fcntl.flock(lk, fcntl.LOCK_UN)
@@ -476,6 +480,7 @@ class CoSimulationRunner:
                 except: pass
         self.rf_router.stop()
         self.mock_ctrl.close()
+        shutil.rmtree(self.tmp_dir, ignore_errors=True)
 
 if __name__ == "__main__":
     runner = CoSimulationRunner()

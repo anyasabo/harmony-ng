@@ -13,14 +13,19 @@
 #include <signal.h>
 #include <pthread.h>
 #include "mono_cond.h"
+#include "harmony_tmp.h"
 #include <poll.h>
 #include <time.h>
 
 #define I2S_DEVICE "/dev/i2s"
-#define I2S_LOCK_FILE "/tmp/harmony_i2s.lock"
+/* One user of the I2S hardware at a time, across processes: a lock file in the RAM folder
+ * (harmony_tmp.h). On the Hub it is /tmp/harmony_i2s.lock for every process. A test daemon has
+ * its own folder, and its own mock hardware too. */
+#define I2S_LOCK_NAME "harmony_i2s.lock"
 
 static int i2s_lock_acquire(void) {
-    int lfd = open(I2S_LOCK_FILE, O_RDWR | O_CREAT, 0666);
+    char path[HARMONY_TMP_PATH_MAX];
+    int lfd = open(harmony_tmp_path(path, sizeof(path), I2S_LOCK_NAME), O_RDWR | O_CREAT, 0666);
     if (lfd < 0) return -1;
     fcntl(lfd, F_SETFD, FD_CLOEXEC); /* close-on-exec: helpers started with system() must not hold it */
     for (int i = 0; i < 50; i++) {

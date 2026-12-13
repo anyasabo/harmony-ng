@@ -79,15 +79,14 @@ def fetch(port, what, timeout=30):
     return (int(parts[1]) if len(parts) > 1 else 0), body, time.time() - t0
 
 
-def proxy_tmp_files():
-    return {n for n in os.listdir("/tmp") if n.startswith("proxy_icon")}
+def proxy_tmp_files(tmp_dir):
+    return {n for n in os.listdir(tmp_dir) if n.startswith("proxy_icon")}
 
 
 def main():
     build_hub_daemon_test(force=not os.path.exists(PROXY_BIN), extra_cflags=["-DPROXY_FETCH_MAX_MS=3000"],
                           out=PROXY_BIN)
     print("[-] Icon proxy download limits")
-    before_tmp = proxy_tmp_files()
     with HubHarness(hub_bin=PROXY_BIN) as hub:
         bindir = os.path.join(hub.mock_dir, "cache", "bin")
         os.makedirs(bindir, exist_ok=True)
@@ -128,8 +127,8 @@ def main():
         check(ok_a and ok_b, "two fetches at once each get their own image",
               "A %s, B %s" % ((results.get("A") or (0, b""))[0:1], (results.get("B") or (0, b""))[0:1]))
         time.sleep(0.5)
-    left = proxy_tmp_files() - before_tmp
-    check(not left, "no temporary file left in /tmp", str(left))
+        left = proxy_tmp_files(hub.tmp_dir)  # the daemon's own /tmp (HubHarness tmp_dir)
+        check(not left, "no temporary file left in /tmp", str(left))
 
     if failed:
         print("[!] test_icon_proxy_limits: %d check(s) failed" % failed)

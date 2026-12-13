@@ -114,8 +114,13 @@ class Radio:
         self.srv.close()
 
 
+# hub_rf's /tmp (HARMONY_TEST_TMP_DIR, payload/source/harmony_tmp.h): its own, so a test that
+# runs at the same time does not see these files; main() makes it
+TMP_DIR = None
+
+
 def battery_path(slot):
-    return "/tmp/hub_rf_battery_slot%d.json" % slot
+    return os.path.join(TMP_DIR, "hub_rf_battery_slot%d.json" % slot)
 
 
 def clear_batteries():
@@ -127,7 +132,7 @@ def clear_batteries():
 
 def start(mock_dir, log, hang_close=False, extra_env=None):
     global PORT
-    env = dict(os.environ, LD_PRELOAD=MOCK_LIB, HARMONY_MOCK_DIR=mock_dir)
+    env = dict(os.environ, LD_PRELOAD=MOCK_LIB, HARMONY_MOCK_DIR=mock_dir, HARMONY_TEST_TMP_DIR=TMP_DIR)
     for k in list(env):
         if k.startswith("HUB_RF_TEST_"):
             env.pop(k)
@@ -240,9 +245,10 @@ def check_moved(data, pre):
 
 
 def main():
+    global TMP_DIR
     print("[-] hub_rf restart after a restored slot table: per-slot state follows the pipe; the process ends")
     build()
-    clear_batteries()
+    TMP_DIR = tempfile.mkdtemp(prefix="rf_restart_tmp_", dir="/tmp")
     root = tempfile.mkdtemp(prefix="rf_restart_")
     try:
         # 1. remotes on pipes 1 to 4, slots the same; the import then makes slot 2 pipe 4,
@@ -326,7 +332,7 @@ def main():
         check_moved(data, "slow close: ")
         radio.close()
     finally:
-        clear_batteries()
+        shutil.rmtree(TMP_DIR, ignore_errors=True)
         shutil.rmtree(root, ignore_errors=True)
 
     if failed:

@@ -437,7 +437,8 @@ static int serve_static_file(int client_fd, const char *req, const char *path, i
             if (nr > 0) {
                 if (strncmp(req, "HEAD ", 5) != 0) http_send_all(client_fd, file_buf, nr);
                 struct stat src;
-                if (strncmp(file_path, "/tmp/", 5) != 0 && fstat(fileno(f), &src) == 0) {
+                /* not a file of the unpacked icon folder in RAM, which changes under the cache */
+                if (strncmp(file_path, HARMONY_TMP_WWW "/", sizeof(HARMONY_TMP_WWW)) != 0 && fstat(fileno(f), &src) == 0) {
                     static_cache_insert(rel_path, is_gzip, mime, file_buf, nr, src_path, &src);
                 }
             }

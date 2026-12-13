@@ -46,7 +46,7 @@ int g_log_level = LOG_LVL_DEFAULT;
 #include <pthread.h>
 #include <time.h>
 
-#define HARMONY_PID_FILE "/tmp/harmony_daemon.pid"
+#define HARMONY_PID_NAME "harmony_daemon.pid" /* in the RAM folder (harmony_tmp.h) */
 
 static volatile int g_running = 1;
 
@@ -56,7 +56,8 @@ static void handle_sig(int sig) {
 }
 
 static void write_pid(void) {
-    FILE *f = fopen(HARMONY_PID_FILE, "w");
+    char path[HARMONY_TMP_PATH_MAX];
+    FILE *f = fopen(harmony_tmp_path(path, sizeof(path), HARMONY_PID_NAME), "w");
     if (f) {
         fprintf(f, "%d\n", (int)getpid());
         fclose(f);
@@ -491,7 +492,8 @@ int main(int argc, char **argv) {
     ws_close_all();
     http_server_close(srv_fd);
     hub_mqtt_shutdown();
-    unlink(HARMONY_PID_FILE);
+    char pid_path[HARMONY_TMP_PATH_MAX];
+    unlink(harmony_tmp_path(pid_path, sizeof(pid_path), HARMONY_PID_NAME));
 
     HUB_LOG_NOTICE("Shutdown complete.");
     return 0;

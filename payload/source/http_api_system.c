@@ -21,6 +21,7 @@
 #include "http_api_ota.h"
 #include "hub_cmd.h"
 #include "hub_log.h"
+#include "harmony_tmp.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -249,9 +250,11 @@ int http_api_system_handle(int client_fd, const char *method, const char *clean_
 
         /* init.sh sends the output of hub_daemon and hub_rf to harmony-init.log (hub_btstack keeps
          * its own file), the network scripts write harmony-network.log */
-        const char *filepath = "/tmp/harmony-init.log";
-        if (strcmp(src, "btstack") == 0) filepath = "/tmp/hub-btstack.log";
-        else if (strcmp(src, "network") == 0) filepath = "/tmp/harmony-network.log";
+        const char *log_name = "harmony-init.log";
+        if (strcmp(src, "btstack") == 0) log_name = "hub-btstack.log";
+        else if (strcmp(src, "network") == 0) log_name = "harmony-network.log";
+        char filepath[HARMONY_TMP_PATH_MAX];
+        harmony_tmp_path(filepath, sizeof(filepath), log_name);
 
         char log_buf[16384] = {0};
         if (strcmp(src, "system") == 0) {
@@ -272,7 +275,7 @@ int http_api_system_handle(int client_fd, const char *method, const char *clean_
                 fclose(f);
             }
             if (live_sz < 12288) {
-                char old_path[64];
+                char old_path[HARMONY_TMP_PATH_MAX + 2];
                 snprintf(old_path, sizeof(old_path), "%s.1", filepath);
                 FILE *o = fopen(old_path, "r");
                 if (o) {

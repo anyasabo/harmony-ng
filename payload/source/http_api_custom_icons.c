@@ -4,6 +4,7 @@
 #include "http_util.h"
 #include "cJSON.h"
 #include "icon_pack.h"
+#include "harmony_tmp.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -579,8 +580,8 @@ int http_api_custom_icons_handle(int client_fd, const char *method, const char *
         }
         /* A file of its own for each request: two fetches at once used to write, send and
          * delete the same /tmp/proxy_icon.tmp */
-        char tmp_path[] = "/tmp/proxy_icon.XXXXXX";
-        int tmp_fd = mkstemp(tmp_path);
+        char tmp_path[HARMONY_TMP_PATH_MAX];
+        int tmp_fd = mkstemp(harmony_tmp_path(tmp_path, sizeof(tmp_path), "proxy_icon.XXXXXX"));
         if (tmp_fd < 0) {
             free(decoded_url);
             send_json_error(client_fd, 500, "No room for the downloaded image");

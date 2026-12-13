@@ -23,7 +23,7 @@ SITES = [
     ("remote/remote_main.c", r"open\(BTN_EVENT_DEV,"),
     ("remote/remote_input.c", r"open\(candidates\[i\],"),
     ("remote/remote_input.c", r"open\(TOUCH_EVENT_DEV,"),
-    ("ir_i2s.c", r"open\(I2S_LOCK_FILE,"),
+    ("ir_i2s.c", r"open\(harmony_tmp_path\(path, sizeof\(path\), I2S_LOCK_NAME\),"),
     ("ir_i2s.c", r"open\(I2S_DEVICE,"),
     ("mqtt_client.c", r"socket\(AF_INET, SOCK_STREAM"),
     ("hub_mdns.c", r"socket\(AF_INET, SOCK_DGRAM"),

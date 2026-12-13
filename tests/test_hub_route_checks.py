@@ -347,29 +347,18 @@ def test_query_params():
         st, r = raw("GET", "/api/rf-mapping?x=1&slot=2")
         check('"77"' in json.dumps(r), "slot=2 after another parameter", json.dumps(r)[:80])
 
+        # the logs in the daemon's own /tmp (HubHarness tmp_dir), never the host's
         marks = {}
-        for path in ("/tmp/harmony-init.log", "/tmp/harmony-network.log"):
-            if os.path.exists(path):
-                continue
-            marks[path] = "MARK-%s-%d" % (os.path.basename(path), os.getpid())
-            with open(path, "w") as f:
-                f.write(marks[path] + "\n")
-        try:
-            if "/tmp/harmony-init.log" in marks:
-                st, r = raw("GET", "/api/logs")
-                check(marks["/tmp/harmony-init.log"] in (r.get("logs", "") if isinstance(r, dict) else ""),
-                      "daemon log is harmony-init.log")
-            else:
-                print("  SKIP daemon log check (/tmp/harmony-init.log exists on this host)")
-            if "/tmp/harmony-network.log" in marks:
-                st, r = raw("GET", "/api/logs?source=network")
-                check(marks["/tmp/harmony-network.log"] in (r.get("logs", "") if isinstance(r, dict) else ""),
-                      "network log is harmony-network.log")
-            else:
-                print("  SKIP network log check (/tmp/harmony-network.log exists on this host)")
-        finally:
-            for path in marks:
-                os.unlink(path)
+        for name in ("harmony-init.log", "harmony-network.log"):
+            marks[name] = "MARK-%s-%d" % (name, os.getpid())
+            with open(hub.tmp_path(name), "w") as f:
+                f.write(marks[name] + "\n")
+        st, r = raw("GET", "/api/logs")
+        check(marks["harmony-init.log"] in (r.get("logs", "") if isinstance(r, dict) else ""),
+              "daemon log is harmony-init.log")
+        st, r = raw("GET", "/api/logs?source=network")
+        check(marks["harmony-network.log"] in (r.get("logs", "") if isinstance(r, dict) else ""),
+              "network log is harmony-network.log")
 
         print("[-] 6  timezones")
         st, r = raw("POST", "/api/settings", json.dumps({"timezone": "America/Argentina/Buenos_Aires"}).encode())
