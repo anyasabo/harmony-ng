@@ -11,7 +11,7 @@ both, to another slot.
 - a source without stored settings (an empty slot, a Companion) copies none: copiedSettings false
   and the target's own settings kept; settings alone from it are a 400
 - nothing selected is a 400
-The daemon runs with --dry-run on a private mock root (port 9248); a fake hub_rf status on 9249.
+The daemon runs with --dry-run on a private mock root; a fake hub_rf status (HARMONY_TEST_RF_PORT).
 """
 
 import http.server
@@ -23,8 +23,6 @@ import threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 9248
-RF_PORT = 9249
 failures = []
 
 
@@ -84,7 +82,7 @@ def reset(hub):
 
 def main():
     files = {"remote_slot1_map.json": json.dumps(MAP), "remote_slot1_config.json": json.dumps(SETTINGS)}
-    with HubHarness(port=PORT, extra_data_files=files) as hub:
+    with HubHarness(extra_data_files=files) as hub:
         st, r = hub.http_post("/api/rf-mapping-copy", {"from": 1, "to": 2, "copyMappings": False,
                                                        "copySettings": False})
         check(st == 400, "nothing selected: 400", str((st, r)))
@@ -137,10 +135,10 @@ def main():
         check(st == 400 and read(hub, "remote_slot2_config.json") == own,
               "settings alone from a slot without any: 400, nothing written", str((st, r)))
 
-    rf = http.server.ThreadingHTTPServer(("127.0.0.1", RF_PORT), FakeRf)
+    rf = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeRf)
     rf.daemon_threads = True
     threading.Thread(target=rf.serve_forever, daemon=True).start()
-    with HubHarness(port=PORT, extra_data_files=files, env={"HARMONY_TEST_RF_PORT": str(RF_PORT)}) as hub:
+    with HubHarness(extra_data_files=files, env={"HARMONY_TEST_RF_PORT": str(rf.server_address[1])}) as hub:
         reset(hub)
         st, r = hub.http_post("/api/rf-mapping-copy", {"from": 1, "to": 2, "copyMappings": True,
                                                        "copySettings": True})

@@ -18,7 +18,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 from mock_mqtt import MockBroker  # noqa: E402
 
-PORT = 8973
 TOPIC = "homeassistant/select/harmony-test_activity/config"
 CLOSING = "} %}{{ m.get(value_json.activity | string, 'PowerOff') }}"
 
@@ -50,7 +49,7 @@ def main():
                 "clientId": "harmony-test", "discoveryPrefix": "homeassistant", "haDiscovery": True}
     cfg = config_dir()
     try:
-        with HubHarness(port=PORT, config_dir=cfg, env={"HARMONY_MQTT_LIVE": "1"},
+        with HubHarness(config_dir=cfg, env={"HARMONY_MQTT_LIVE": "1"},
                         extra_data_files={"mqtt.json": mqtt_cfg}):
             deadline = time.time() + 10
             while time.time() < deadline and not broker.retained.get(TOPIC):

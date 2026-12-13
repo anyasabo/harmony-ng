@@ -9,7 +9,7 @@ Usage:
   python tests/test_openapi.py
   python tests/test_openapi.py --host 192.168.1.1 --port 8089
   python tests/test_openapi.py --spec docs/openapi.yaml --strict
-  python tests/test_openapi.py --harness --port 9262   (host test daemon, as the mock suite runs it)
+  python tests/test_openapi.py --harness   (host test daemon on a port the kernel chooses, as the mock suite runs it)
   python -m unittest tests/test_openapi.py
 """
 
@@ -625,11 +625,12 @@ def main():
     import argparse
     parser = argparse.ArgumentParser(description="Harmony Hub OpenAPI Test Suite")
     parser.add_argument("--host", default=DEFAULT_HOST, help=f"Hub IP address (default: {DEFAULT_HOST})")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help=f"Hub port (default: {DEFAULT_PORT})")
+    parser.add_argument("--port", type=int, default=None,
+                        help=f"Hub port (default: {DEFAULT_PORT}; with --harness a port the kernel chooses)")
     parser.add_argument("--spec", default=DEFAULT_SPEC, help="Path to openapi.yaml")
     parser.add_argument("--strict", action="store_true", help="Fail if live Hub is unreachable")
     parser.add_argument("--harness", action="store_true",
-                        help="Start hub_daemon_test (tests/hub_harness.py, dry run) on 127.0.0.1:--port "
+                        help="Start hub_daemon_test (tests/hub_harness.py, dry run) on 127.0.0.1 "
                              "and run every live test against it (implies --strict)")
     args, unknown = parser.parse_known_args()
 
@@ -639,13 +640,16 @@ def main():
         from hub_harness import HubHarness
         args.host = "127.0.0.1"
         args.strict = True
-        hub = HubHarness(port=args.port)
+        hub = HubHarness(port=args.port or 0)
         hub.start()
+        args.port = hub.port
         try:
             run_suite(args)
         finally:
             hub.stop()
         return
+    if args.port is None:
+        args.port = DEFAULT_PORT
     run_suite(args)
 
 

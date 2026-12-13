@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A kernel write that failed (update.sh apply_kernel6 rc 2) leaves the mark
 /tmp/harmony_kernel_incomplete: the kernel partition holds no bootable kernel, so no route may
-restart the Hub until the update ran again (test daemon on a private mock root, port 9147).
+restart the Hub until the update ran again (test daemon on a private mock root).
 
 - every route that ends in a reboot answers 409 while the mark exists: the system action
   "reboot", the factory reset (factory_reset.sh reboots), the Wi-Fi save with apply "reboot" and
@@ -25,7 +25,6 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, build_mock_lib  # noqa: E402
 
-PORT = 9147
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
@@ -57,7 +56,7 @@ def main():
     usb = {"action": "setup", "device": "/dev/sda", "confirm": True}
     ver = harmony_version()
 
-    with HubHarness(port=PORT, env=env) as hub:
+    with HubHarness(env=env) as hub:
         # without the mark
         st, r = hub.http_get("/api/update-status")
         check(st == 200 and r.get("kernel_incomplete") is False, "status without the mark: kernel_incomplete false", r)

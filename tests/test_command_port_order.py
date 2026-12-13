@@ -23,7 +23,6 @@ import urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import SAMPLE_CONFIG, HubHarness  # noqa: E402
 
-PORT = 8949
 failed = 0
 
 
@@ -66,7 +65,7 @@ def main():
     acts["activities"] = seeded
 
     log = tempfile.NamedTemporaryFile(prefix="cmdport_", suffix=".log", delete=False).name
-    with HubHarness(port=PORT, log_path=log,
+    with HubHarness(log_path=log,
                     extra_config_files={"devices.json": devices, "activities.json": acts}) as hub:
         cfg = os.path.join(hub.data_dir, "config")
 

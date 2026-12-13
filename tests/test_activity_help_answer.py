@@ -16,8 +16,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 8976
-
 
 def state_of(hub):
     st, body = hub.http_get("/api/activity")
@@ -49,7 +47,7 @@ def main():
     log_fd, log_path = tempfile.mkstemp(prefix="help_answer_", suffix=".log")
     os.close(log_fd)
     try:
-        with HubHarness(port=PORT, log_path=log_path) as hub:
+        with HubHarness(log_path=log_path) as hub:
             st, _ = hub.http_post("/api/activity", {"activity": "11"})
             check(st == 200 and wait_state(hub, "11"), "activity 11 running")
             time.sleep(0.5)

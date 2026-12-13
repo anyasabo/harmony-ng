@@ -57,8 +57,6 @@ from hub_harness import HubHarness, SAMPLE_CONFIG, WsClient  # noqa: E402
 from mock_mqtt import MockBroker, MockClient  # noqa: E402
 from test_ir_hold import Keys, Tx, kinds, MARGIN_MS  # noqa: E402
 
-PORT = 8958
-LEGACY_PORT = 18958   # the Logitech shim (check 13); test_hbus.py uses 18088
 REMOTE_ID = 7654321
 failed = 0
 
@@ -350,9 +348,9 @@ def hbus_hold(ws, status, dev):
                            "params": {"status": status, "timestamp": "0", "verb": "render", "action": act}}})
 
 
-def test_shim_hold(tx):
+def test_shim_hold(hub, tx):
     print("[*] 13. the Logitech shim's holdAction")
-    ws = WsClient("127.0.0.1", LEGACY_PORT, path="/?domain=svcs.myharmony.com&hubId=%s" % REMOTE_ID, timeout=5.0)
+    ws = WsClient("127.0.0.1", hub.legacy_port, path="/?domain=svcs.myharmony.com&hubId=%s" % REMOTE_ID, timeout=5.0)
     try:
         tx.mark()
         t0 = time.monotonic()
@@ -452,8 +450,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="irpress_", dir="/tmp" if os.path.isdir("/tmp") else None) as tmp:
         sock_path = os.path.join(tmp, "keys.sock")
         log_path = os.path.join(tmp, "daemon.log")
-        with HubHarness(port=PORT, log_path=log_path,
-                        args=["--key-socket", sock_path, "--legacy-port", str(LEGACY_PORT), "--ssdp-port", "0"],
+        with HubHarness(log_path=log_path,
+                        args=["--key-socket", sock_path, "--legacy-port", "0"],
                         env={"HARMONY_MQTT_LIVE": "1"}, extra_data_files={"mqtt.json": mqtt_cfg},
                         extra_config_files={"devices.json": devices(), "settings.json": settings()},
                         extra_root_files={"luaworks/provision/preferences": {"remoteId": REMOTE_ID, "accountId": 42}}) as hub:
@@ -476,7 +474,7 @@ def main():
             time.sleep(0.3)
             test_learned_test_route(hub, tx)
             time.sleep(0.3)
-            test_shim_hold(tx)
+            test_shim_hold(hub, tx)
             time.sleep(0.3)
             deadline = time.time() + 10
             while time.time() < deadline and "harmony_press/status" not in broker.retained:

@@ -8,7 +8,7 @@ held back the answer, and test_openapi.py's client gave up after 3.5 s.)
 The test build runs the program named in HARMONY_IFCONFIG instead of /sbin/ifconfig.
 No check needs a program to start within the 1 s limit: a slow start on a busy machine (the
 likely trigger of the CI failure) gives a shorter text, not a failed check.
-Daemon on a private mock root, port 9146.
+Daemon on a private mock root.
 """
 
 import os
@@ -20,7 +20,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 9146
 # the route's limit for the program is 1 s; without it the hanging case got no answer in 10 s
 ANSWER_MAX_S = 5.0
 # a program run by the test may start late: a script line put in front of it, for a manual check
@@ -64,7 +63,7 @@ def main():
     try:
         script = os.path.join(work, "ifconfig")
         pid_file = os.path.join(work, "ifconfig.pid")
-        with HubHarness(port=PORT, env={"HARMONY_IFCONFIG": script}) as hub:
+        with HubHarness(env={"HARMONY_IFCONFIG": script}) as hub:
             print("[-] ifconfig that prints a line and then hangs")
             write_script(script, 'echo "slow0: flags=73<UP>"\nexec sleep 30\n', head='echo $$ > "%s"\n' % pid_file)
             st, body, secs = timed_get(hub, "/api/network-status")

@@ -39,6 +39,7 @@ request.
 from __future__ import annotations
 
 import fcntl
+import json
 import os
 import pathlib
 import signal
@@ -55,7 +56,6 @@ sys.path.insert(0, str(REPO_DIR))
 
 from tools.harmony_hid import HarmonyHid, HidErrorResponse, build_primary_frames, encode_param_byte, encode_param_string  # noqa: E402
 
-PORT = 9174
 OLD_CONF = ('ctrl_interface=/var/run/wpa_supplicant\nupdate_config=1\n\nnetwork={\n\tssid="OldNet"\n'
             '\tpsk="oldpassword1"\n}\n')
 
@@ -195,15 +195,22 @@ class UsbWifi(unittest.TestCase):
     def start_applet(self, wait: str = "2") -> None:
         self.env["HARMONY_WIFI_TEST_WAIT"] = wait
         # its own process group: stop_applet() ends the helpers it started too
-        self.proc = subprocess.Popen([str(self.bin), "usbwifi", "--port", str(PORT), "--verbose"],
+        # --port 0: the kernel chooses the port, the applet writes it to the port file
+        port_file = self.root / "usbwifi_port.json"
+        port_file.unlink(missing_ok=True)
+        self.proc = subprocess.Popen([str(self.bin), "usbwifi", "--port", "0", "--port-file", str(port_file),
+                                      "--verbose"],
                                      env=self.env, stdout=self.log, stderr=subprocess.STDOUT,
                                      start_new_session=True)
         for _ in range(100):
             try:
-                socket.create_connection(("127.0.0.1", PORT), timeout=0.2).close()
+                self.port = json.loads(port_file.read_text())["usbwifi"]
+                socket.create_connection(("127.0.0.1", self.port), timeout=0.2).close()
                 break
-            except OSError:
+            except (OSError, ValueError, KeyError):
                 time.sleep(0.05)
+        else:
+            raise RuntimeError("usbwifi did not listen within 5 s (port file %s; log in the test root)" % port_file)
 
     def stop_applet(self) -> None:
         """Kill the applet and every helper it started, and wait until they are gone. Killing the
@@ -235,7 +242,7 @@ class UsbWifi(unittest.TestCase):
         self.rootdir.cleanup()
 
     def hid(self) -> HarmonyHid:
-        t = SocketTransport(PORT)
+        t = SocketTransport(self.port)
         self.transports.append(t)
         h = HarmonyHid()
         h.dev = t
@@ -767,7 +774,7 @@ class UsbWifi(unittest.TestCase):
 
     def test_listens_on_loopback_only(self):
         listen = [l for l in pathlib.Path("/proc/net/tcp").read_text().splitlines()[1:]
-                  if l.split()[1].endswith(":%04X" % PORT) and l.split()[3] == "0A"]
+                  if l.split()[1].endswith(":%04X" % self.port) and l.split()[3] == "0A"]
         self.assertEqual(len(listen), 1)
         self.assertTrue(listen[0].split()[1].startswith("0100007F:"), listen[0])
 

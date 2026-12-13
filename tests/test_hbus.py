@@ -17,9 +17,9 @@ import uuid
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, WsClient, SAMPLE_CONFIG  # noqa: E402
+from lan_guard import tcp_listen_ports_of  # noqa: E402
 
-PORT = 8993
-LEGACY_PORT = 18088
+LEGACY_PORT = None  # the shim port of the test daemon that runs now (HubHarness.legacy_port)
 REMOTE_ID = 1234567
 failed = 0
 # How long a check waits for a frame it expects. A wait ends as soon as the frame comes, so
@@ -118,20 +118,22 @@ def reply_for(ws, rid, timeout=5.0):
 
 
 def main():
-    global failed
-    print("[-] 6.1 legacy_enabled off: port %d closed" % LEGACY_PORT)
-    with HubHarness(port=PORT, args=["--legacy-port", str(LEGACY_PORT), "--ssdp-port", "0"],
+    global failed, LEGACY_PORT
+    print("[-] 6.1 legacy_enabled off: the shim does not listen")
+    with HubHarness(args=["--legacy-port", "0"],
                     extra_config_files={"settings.json": settings(False)}) as hub:
-        check(not port_open(LEGACY_PORT), "nothing listens on the legacy port")
+        check("legacy" not in hub.ports() and tcp_listen_ports_of(hub.proc.pid) == {hub.port},
+              "nothing listens on a legacy port", str(sorted(tcp_listen_ports_of(hub.proc.pid))))
         st, status = hub.http_get("/api/status")
         check(status.get("legacy_enabled") is False and "legacy" in status.get("capabilities", []),
               "status legacy_enabled false, capability legacy", str(status.get("capabilities")))
 
     print("[-] 6.2 provisioning and description")
     prov_file = {"remoteId": REMOTE_ID, "accountId": 42}
-    with HubHarness(port=PORT, args=["--legacy-port", str(LEGACY_PORT), "--ssdp-port", "0"],
+    with HubHarness(args=["--legacy-port", "0"],
                     extra_config_files={"settings.json": settings(True)},
                     extra_root_files={"luaworks/provision/preferences": prov_file}) as hub:
+        LEGACY_PORT = hub.legacy_port
         check(port_open(LEGACY_PORT), "listener open with the setting on")
         # the TCP probe: connect, no data, close; the next request must still be served
         s = socket.create_connection(("127.0.0.1", LEGACY_PORT), timeout=1.0)
@@ -367,8 +369,9 @@ def main():
             a["deviceIds"] = ["2"]
     import tempfile
     log_path = os.path.join(tempfile.mkdtemp(prefix="hbus_"), "hub.log")
-    with HubHarness(port=PORT, args=["--legacy-port", str(LEGACY_PORT), "--ssdp-port", "0"], log_path=log_path,
+    with HubHarness(args=["--legacy-port", "0"], log_path=log_path,
                     extra_config_files={"settings.json": settings(True), "devices.json": devs, "activities.json": acts}) as hub:
+        LEGACY_PORT = hub.legacy_port
         st, _, prov = provision(hub)
         rid_derived = prov.get("data", {}).get("activeRemoteId", "")
         check(rid_derived.isdigit() and 0 < int(rid_derived) < 2 ** 31, "activeRemoteId derived from hub_id without the stock file", rid_derived)

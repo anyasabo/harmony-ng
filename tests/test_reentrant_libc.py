@@ -16,7 +16,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, BUILD_DIR, MOCK_LIB, build_mock_lib  # noqa: E402
 
-PORT = 8971
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 SHIM = os.path.join(BUILD_DIR, "libc_static_state_shim.so")
 
@@ -35,7 +34,7 @@ def main():
     if res.returncode != 0:
         sys.stderr.write(res.stderr)
         return 1
-    with HubHarness(port=PORT, env={"LD_PRELOAD": MOCK_LIB + ":" + SHIM}) as hub:
+    with HubHarness(env={"LD_PRELOAD": MOCK_LIB + ":" + SHIM}) as hub:
         st, s = hub.http_get("/api/status")
         check(st == 200 and isinstance(s, dict) and s.get("ip") == "127.0.0.1", "GET /api/status: ip 127.0.0.1",
               "%s %s" % (st, s.get("ip") if isinstance(s, dict) else s))

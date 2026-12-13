@@ -14,7 +14,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 8961
 failed = 0
 
 TIMING_FIELDS = ("interDeviceDelay", "interKeyDelay", "holdInterKeyDelay", "powerOnDelay",
@@ -49,7 +48,7 @@ def find(items, key, value):
 
 def main():
     print("[-] Device and activity saves with values of the wrong type")
-    with HubHarness(port=PORT) as hub:
+    with HubHarness() as hub:
         for field in TIMING_FIELDS:
             for bad in BAD_VALUES:
                 st, r = hub.http_post("/api/device-save", {"deviceId": "1", field: bad})
@@ -89,7 +88,7 @@ def main():
         devs = json.load(f)
     devs["devices"][0]["powerOnSequence"] = [{"command": None}]
     try:
-        with HubHarness(port=PORT, extra_config_files={"activities.json": acts, "devices.json": devs}) as hub:
+        with HubHarness(extra_config_files={"activities.json": acts, "devices.json": devs}) as hub:
             check(alive(hub), "daemon starts with non-string step fields in the config")
     except RuntimeError as e:
         check(False, "daemon starts with non-string step fields in the config", str(e))

@@ -13,7 +13,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 8905
 failed = 0
 
 
@@ -44,7 +43,7 @@ def device_names(hub):
 
 def main():
     print("[-] Import validates every part before writing")
-    with HubHarness(port=PORT) as hub:
+    with HubHarness() as hub:
         cfg = os.path.join(hub.data_dir, "config")
         dev_path = os.path.join(cfg, "devices.json")
         act_path = os.path.join(cfg, "activities.json")

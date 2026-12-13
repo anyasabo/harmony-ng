@@ -23,7 +23,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, WsClient, WsHandshakeError, _http  # noqa: E402
 
-PORT = 8957
+PORT = None  # the port of the test daemon that runs now, set by each test from HubHarness.port
 HUB_USER_SH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "payload", "scripts", "hub_user.sh")
 HOST = "127.0.0.2"
 USERS = {
@@ -208,7 +208,8 @@ def hub_user(hub, *args):
 def main():
     global PORT
     print("[-] WebSockets whose credential ended (client %s)" % HOST)
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS}) as hub:
+        PORT = hub.port
         adm = login("admin", "secret123")
         A = bearer(adm)
         # control sockets: an admin token nobody touches, and the trusted loopback
@@ -391,9 +392,9 @@ def main():
         check(works(ca), "A's socket keeps working: its frame counted as use of its session")
 
     print("[-] 10 account removed outside the API (users.json edited by hand)")
-    PORT = 8959
     log10 = tempfile.NamedTemporaryFile(prefix="ws_session_end_", suffix=".log", delete=False).name
-    with HubHarness(port=PORT, host=HOST, log_path=log10, extra_config_files={"users.json": USERS}) as hub:
+    with HubHarness(host=HOST, log_path=log10, extra_config_files={"users.json": USERS}) as hub:
+        PORT = hub.port
         gs = login("guest", "guestpass")
         gtok, _ = make_pat(gs, "guest app", "user")
         c = open_ws(gtok)
@@ -450,9 +451,9 @@ def main():
     check("hht_" not in log_text and "pat_" not in log_text, "and has no token in it")
 
     print("[-] 14 the periodic check alone (sessions of 1 s, every client checked every 2 s)")
-    PORT = 8965
-    with HubHarness(port=PORT, host=HOST, env={"HARMONY_TEST_SESSION_TTL_S": "1", "HARMONY_TEST_WS_RECHECK_S": "2"},
-                    extra_config_files={"users.json": USERS}):
+    with HubHarness(host=HOST, env={"HARMONY_TEST_SESSION_TTL_S": "1", "HARMONY_TEST_WS_RECHECK_S": "2"},
+                    extra_config_files={"users.json": USERS}) as hub:
+        PORT = hub.port
         c = open_ws(login("admin", "secret123"))
         # nothing moves the generation (no frame, no login, no file write): only the pass that
         # checks every client every period sees the session ran out
@@ -460,9 +461,9 @@ def main():
         check(code == 1008, "a socket that only listens is closed by the periodic check once its session ran out (%s)" % code)
 
     print("[-] 15 hub_user.sh run while the daemon runs (authentication off, then on from the shell)")
-    PORT = 8967
     users_off = dict(USERS, auth_enabled=False)
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": users_off}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": users_off}) as hub:
+        PORT = hub.port
         call("GET", "/api/status")  # the daemon reads the accounts (and stores them as digests)
         # while it is off any name and password give a session: here under an existing name
         s_off = login("admin", "not the password")
@@ -489,9 +490,9 @@ def main():
         check(closed(c_basic), "the Basic socket with the old password is closed")
 
     print("[-] 11 credential ended while the upgrade is under way (test build waits 1 s in it)")
-    PORT = 8961
-    with HubHarness(port=PORT, host=HOST, env={"HARMONY_TEST_WS_UPGRADE_DELAY_MS": "1000"},
-                    extra_config_files={"users.json": USERS}):
+    with HubHarness(host=HOST, env={"HARMONY_TEST_WS_UPGRADE_DELAY_MS": "1000"},
+                    extra_config_files={"users.json": USERS}) as hub:
+        PORT = hub.port
         s11 = login("admin", "secret123")
         res = {}
 
@@ -517,10 +518,10 @@ def main():
         check(works(ok), "an upgrade whose credential stays valid works")
 
     print("[-] 13 sessions that run out (test build: sessions last 1 s)")
-    PORT = 8963
     # expiry is checked in whole seconds: a 1 s session has run out at most 2 s after the login
-    with HubHarness(port=PORT, host=HOST, env={"HARMONY_TEST_SESSION_TTL_S": "1"},
-                    extra_config_files={"users.json": USERS}):
+    with HubHarness(host=HOST, env={"HARMONY_TEST_SESSION_TTL_S": "1"},
+                    extra_config_files={"users.json": USERS}) as hub:
+        PORT = hub.port
         # the first login of this daemon takes slot 0; once it ran out the next login reuses it
         s_old = login("admin", "secret123")
         c_old = open_ws(s_old)

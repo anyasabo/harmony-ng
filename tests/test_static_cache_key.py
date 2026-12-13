@@ -13,7 +13,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 8963
 SIZE = 300 * 1024
 failed = 0
 
@@ -51,7 +50,7 @@ def rss_kib(pid):
 def main():
     print("[-] Static file cache keys")
     content = bytes((i * 7) & 0xFF for i in range(SIZE))
-    with HubHarness(port=PORT) as hub:
+    with HubHarness() as hub:
         assets = os.path.join(hub.data_dir, "www", "assets")
         os.makedirs(assets, exist_ok=True)
         with open(os.path.join(assets, "big.js"), "wb") as f:

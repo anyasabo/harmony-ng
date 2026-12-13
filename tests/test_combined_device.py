@@ -36,8 +36,6 @@ from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 from test_net_device_command import REQUESTS, TcpRecorder, http_server  # noqa: E402
 from key_pipe_reader import KeyPipeReader  # noqa: E402
 
-PORT = 8976
-
 
 # stored before this firmware: a combined device that already holds two commands of one name
 OLD_PAIR = {"id": "66", "name": "Old pair", "type": "Combined", "transports": ["plugin", "ir"], "plugin": "samsung-tv",
@@ -111,7 +109,7 @@ def step_plugin_checks(check, cfg, tmp):
     for name in ("settings.json",):
         shutil.copy(os.path.join(cfg, name), os.path.join(saved, name))
     log1 = os.path.join(tmp, "hub_steps1.log")
-    with HubHarness(port=PORT, config_dir=cfg, log_path=log1) as hub:
+    with HubHarness(config_dir=cfg, log_path=log1) as hub:
         st1, _ = hub.http_post("/api/device-save", STEP_DEV)
         st2, _ = hub.http_post("/api/activity-save", STEP_ACT)
         st, r = hub.http_get("/api/devices")
@@ -144,7 +142,7 @@ def step_plugin_checks(check, cfg, tmp):
             shutil.copy(os.path.join(hub.data_dir, "config", name), os.path.join(saved, name))
     log2 = os.path.join(tmp, "hub_steps2.log")
     sock = os.path.join(tmp, "keys.sock")
-    with HubHarness(port=PORT, config_dir=saved, log_path=log2, args=["--key-socket", sock]) as hub:
+    with HubHarness(config_dir=saved, log_path=log2, args=["--key-socket", sock]) as hub:
         st, r = hub.http_get("/api/activities")
         acts = r.get("activities", r) if isinstance(r, dict) else r
         a = next((x for x in acts if str(x.get("id")) == "77"), {})
@@ -199,7 +197,7 @@ def main():
         return open(log, errors="replace").read()
 
     try:
-        with HubHarness(port=PORT, config_dir=cfg, log_path=log, env={"HARMONY_TEST_NET_LOOPBACK_PORTS": ports}) as hub:
+        with HubHarness(config_dir=cfg, log_path=log, env={"HARMONY_TEST_NET_LOOPBACK_PORTS": ports}) as hub:
             def dev_by_id(dev_id):
                 st, r = hub.http_get("/api/devices")
                 return next((d for d in r.get("devices", []) if d.get("id") == dev_id), None)

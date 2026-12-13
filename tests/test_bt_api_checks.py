@@ -29,7 +29,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, WsClient, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 9160
 BOX = "00:11:22:33:44:01"  # test address, not a real device
 PIPE = "/tmp/bthid_input"
 failed = 0
@@ -135,7 +134,7 @@ def read_pipe(fd, seconds=1.0):
 def main():
     cfg = config_dir()
     try:
-        with HubHarness(port=PORT, config_dir=cfg) as hub:
+        with HubHarness(config_dir=cfg) as hub:
             print("[-] addresses on the Bluetooth routes")
             for path, extra in (("/api/bt-connect", {}), ("/api/bt-disconnect", {}),
                                 ("/api/bt-link-device", {"deviceId": "3"}), ("/api/remote-pair", {})):
@@ -151,7 +150,7 @@ def main():
             check(st == 200 and r.get("ok") is True, "/api/bt-link-device with an address: ok", str(r))
 
             print("[-] WebSocket bt_key, bt_mouse, bt_text")
-            ws = WsClient("127.0.0.1", PORT)
+            ws = WsClient("127.0.0.1", hub.port)
             ws.recv_json(timeout=5)  # snapshot
             r = ws_ack(ws, {"action": "bt_key", "msgId": 1, "key": "up", "target": BOX + "\npair_host_on X"})
             check(r and r.get("ok") is False and r.get("code") == 400, "a line break in target: 400", str(r))

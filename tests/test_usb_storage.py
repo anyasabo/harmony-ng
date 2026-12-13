@@ -29,7 +29,6 @@ from hub_harness import HubHarness, build_hub_daemon_test  # noqa: E402
 
 REPO_DIR = pathlib.Path(__file__).resolve().parent.parent
 SCRIPT = REPO_DIR / "build" / "kernel6" / "usb_storage.sh"
-PORT = 8936
 
 
 class UsbStorageScript(unittest.TestCase):
@@ -111,7 +110,7 @@ class UsbStorageApi(unittest.TestCase):
             with open(fake, "w") as f:
                 f.write(FAKE)
             env = {"HARMONY_TEST_TMP_DIR": tmp, "HARMONY_USB_STORAGE_SH": fake, "FAKE_DIR": tmp}
-            with HubHarness(port=PORT, env=env) as hub:
+            with HubHarness(env=env) as hub:
                 st, r = hub.http_get("/api/usb-storage")
                 self.assertEqual(st, 200)
                 self.assertEqual((r["mode"], r["disks"], r["busy"]), ("flash", [], False))

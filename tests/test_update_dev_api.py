@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The update API on development channels (docs/DEV_BUILDS.md), on the test daemon (ports 9150-9155).
+"""The update API on development channels (docs/DEV_BUILDS.md), on the test daemon.
 
 - with authentication off every LAN client is an admin: the development channels, the build list,
   and check and apply on a development channel are refused (403), as the plugin routes are; stable
@@ -35,7 +35,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, WsClient, build_mock_lib  # noqa: E402
 from mock_mqtt import MockBroker, MockClient  # noqa: E402
 
-PORT_OFF, PORT_ON, PORT_NOKEY, PORT_WS, PORT_MQTT_OPEN, PORT_MQTT_LOGIN = 9150, 9151, 9152, 9153, 9154, 9155
 SHA = "0123456789abcdef0123456789abcdef01234567"
 failures = []
 
@@ -95,7 +94,7 @@ def main():
         print("[-] Authentication off")
         write(channel, "pr:5\n")  # left from a time with authentication on
         write(switch, "pr:5\n")
-        with HubHarness(port=PORT_OFF, host="127.0.0.2", env=env) as hub:
+        with HubHarness(host="127.0.0.2", env=env) as hub:
             check(read(channel) is None and read(switch) is None,
                   "a development channel found at start with authentication off goes back to stable",
                   (read(channel), read(switch)))
@@ -123,7 +122,7 @@ def main():
             os.unlink(channel)
 
         print("[-] Authentication on")
-        with HubHarness(port=PORT_ON, host="127.0.0.2", env=env, extra_config_files={"users.json": USERS}) as hub:
+        with HubHarness(host="127.0.0.2", env=env, extra_config_files={"users.json": USERS}) as hub:
             latest = os.path.join(hub.data_dir, "latest_version")
             avail = os.path.join(hub.data_dir, "update_available.flag")
             write(latest, "3.0.0\n")
@@ -179,7 +178,7 @@ def main():
             check(st == 403 and read(channel) == "branch:fix-x\n", "a user account: 403", (st, r))
             st, r = hub.http_get("/api/update-dev-builds", headers=GUEST)
             check(st == 403, "a user account: no build list", (st, r))
-            ws = WsClient("127.0.0.2", PORT_ON, headers=GUEST)
+            ws = WsClient("127.0.0.2", hub.port, headers=GUEST)
             ws.recv_json(timeout=5)  # snapshot
             ws.send_json({"action": "update_channel", "channel": "nightly", "msgId": 5})
             m = None
@@ -280,7 +279,7 @@ def main():
         print("[-] No development key in the firmware")
         nokey = dict(env)
         nokey["HARMONY_TEST_DEV_KEYS"] = "0"
-        with HubHarness(port=PORT_NOKEY, host="127.0.0.2", env=nokey, extra_config_files={"users.json": USERS}) as hub:
+        with HubHarness(host="127.0.0.2", env=nokey, extra_config_files={"users.json": USERS}) as hub:
             st, r = hub.http_post("/api/update-channel", {"channel": "nightly"}, headers=ADMIN)
             check(st == 400 and "No development key" in str(r.get("error")), "400 without a development key", (st, r))
             write(channel, "nightly\n")
@@ -290,8 +289,8 @@ def main():
             os.unlink(channel)
 
         print("[-] The update_channel action")
-        with HubHarness(port=PORT_WS, env=env, extra_config_files={"users.json": USERS}) as hub:
-            ws = WsClient("127.0.0.1", PORT_WS)
+        with HubHarness(env=env, extra_config_files={"users.json": USERS}) as hub:
+            ws = WsClient("127.0.0.1", hub.port)
             ws.recv_json(timeout=5)  # snapshot
 
             def action(body):
@@ -311,7 +310,7 @@ def main():
 
         print("[-] The update_channel action over MQTT")
         base = "harmony/devota"
-        for port, login in ((PORT_MQTT_OPEN, False), (PORT_MQTT_LOGIN, True)):
+        for login in (False, True):
             broker = MockBroker()
             cfg = {"enabled": True, "host": "127.0.0.1", "port": broker.port, "baseTopic": base,
                    "clientId": "harmony-devota", "haDiscovery": False}
@@ -319,7 +318,7 @@ def main():
                 cfg.update(username="hub", password="brokerpass")
             what = "a broker with a login" if login else "an open broker"
             try:
-                with HubHarness(port=port, env=dict(env, HARMONY_MQTT_LIVE="1"),
+                with HubHarness(env=dict(env, HARMONY_MQTT_LIVE="1"),
                                 extra_config_files={"users.json": USERS}, extra_data_files={"mqtt.json": cfg}):
                     cl = MockClient("127.0.0.1", broker.port, "devota-test")
                     cl.subscribe(base + "/cmd/response")

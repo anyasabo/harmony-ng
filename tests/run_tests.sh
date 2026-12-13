@@ -3,7 +3,9 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-TEST_PORT="${TEST_PORT:-8999}"
+# 0: the kernel chooses a free port (the daemon writes it to its --port-file), so runs at the
+# same time never collide. Set TEST_PORT only when a fixed port is needed.
+TEST_PORT="${TEST_PORT:-0}"
 
 echo "=============================================="
 echo "  Harmony Hub Comprehensive Test Suite        "
@@ -24,7 +26,7 @@ fi
 run_api_tests() {
     local bin="$1"
     echo "[-] Launching test daemon in DRY-RUN mode on port $TEST_PORT..."
-    if curl -s -o /dev/null "http://127.0.0.1:$TEST_PORT/health"; then
+    if [ "$TEST_PORT" != 0 ] && curl -s -o /dev/null "http://127.0.0.1:$TEST_PORT/health"; then
         echo "[-] FAIL: port $TEST_PORT is already in use by another process"
         exit 1
     fi
@@ -34,7 +36,7 @@ run_api_tests() {
 
     # Launch daemon with dry-run flag
     HARMONY_MOCK_DIR="$MOCK_ROOT" HARMONY_MOCK_ROLE=hub LD_PRELOAD="$HOST_BUILD_DIR/libmock_hardware.so" \
-        "$bin" --dry-run --port "$TEST_PORT" >"$MOCK_ROOT/daemon.log" 2>&1 &
+        "$bin" --dry-run --port "$TEST_PORT" --port-file "$MOCK_ROOT/ports.json" >"$MOCK_ROOT/daemon.log" 2>&1 &
     DAEMON_PID=$!
 
     cleanup() {
@@ -51,7 +53,10 @@ run_api_tests() {
         if ! kill -0 "$DAEMON_PID" 2>/dev/null; then
             break
         fi
-        if curl -s "http://127.0.0.1:$TEST_PORT/health" >/dev/null 2>&1; then
+        # {"http": N, ...}: the daemon renames a complete file into place
+        port=$(sed -n 's/.*"http": \([0-9]*\).*/\1/p' "$MOCK_ROOT/ports.json" 2>/dev/null || true)
+        if [ -n "$port" ] && curl -s "http://127.0.0.1:$port/health" >/dev/null 2>&1; then
+            TEST_PORT=$port
             live=1
             break
         fi

@@ -35,9 +35,9 @@ import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from hub_harness import BUILD_DIR, MOCK_LIB, REPO_ROOT, TESTS_DIR, build_mock_lib  # noqa: E402
+from hub_harness import BUILD_DIR, MOCK_LIB, REPO_ROOT, TESTS_DIR, build_mock_lib, read_port_file  # noqa: E402
 
-PORT = 9611  # hub_rf's API port in this build (8092 on the Hub)
+PORT = None  # the API port of the hub_rf that runs now (8092 on the Hub): start() sets it
 RF_BIN = os.path.join(BUILD_DIR, "hub_rf_restart_test")
 failed = 0
 
@@ -59,7 +59,7 @@ def build():
             if line.startswith('RF_SRCS="'):
                 srcs = line[len('RF_SRCS="'):-1].split()
     os.makedirs(BUILD_DIR, exist_ok=True)
-    cmd = (["gcc", "-O2", "-w", "-include", "sys/stat.h", "-include", "time.h", "-DRF_API_PORT=%d" % PORT,
+    cmd = (["gcc", "-O2", "-w", "-include", "sys/stat.h", "-include", "time.h", "-DTEST_HARNESS",
             "-Wl,--wrap=rf_spi_close", "-Wl,--wrap=fsync", "-I" + os.path.join(REPO_ROOT, "payload", "source"), "-o", RF_BIN]
            + [os.path.join(REPO_ROOT, s) for s in srcs]
            + [os.path.join(REPO_ROOT, "payload", "source", "cJSON.c"), os.path.join(TESTS_DIR, "rf_close_hang.c"),
@@ -126,6 +126,7 @@ def clear_batteries():
 
 
 def start(mock_dir, log, hang_close=False, extra_env=None):
+    global PORT
     env = dict(os.environ, LD_PRELOAD=MOCK_LIB, HARMONY_MOCK_DIR=mock_dir)
     for k in list(env):
         if k.startswith("HUB_RF_TEST_"):
@@ -133,11 +134,17 @@ def start(mock_dir, log, hang_close=False, extra_env=None):
     if hang_close:
         env["HUB_RF_TEST_HANG_CLOSE"] = "1"
     env.update(extra_env or {})
+    # the API on a port the kernel chooses, written to this file (HARMONY_TEST_RF_PORT_FILE)
+    port_file = os.path.join(mock_dir, "rf_ports.json")
+    if os.path.exists(port_file):
+        os.unlink(port_file)
+    env["HARMONY_TEST_RF_PORT_FILE"] = port_file
     p = subprocess.Popen([RF_BIN], env=env, stdout=open(log, "w"), stderr=subprocess.STDOUT)
     t0 = time.time()
     while time.time() - t0 < 15:
         with open(log) as f:
-            if "ready and operational" in f.read():
+            if "ready and operational" in f.read() and os.path.exists(port_file):
+                PORT = read_port_file(port_file)["rf_api"]
                 time.sleep(0.5)  # the pipe-table replies
                 return p
         if p.poll() is not None:

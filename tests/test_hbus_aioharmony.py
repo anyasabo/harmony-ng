@@ -32,8 +32,6 @@ def setUpModule():
     if not HAVE_AIOHARMONY:
         raise unittest.SkipTest("aioharmony not installed")
 
-PORT = 8996
-LEGACY_PORT = 18091
 REMOTE_ID = 7654321
 failed = 0
 
@@ -163,15 +161,15 @@ async def scenarios(hub, client, calls):
     check(client.current_activity == (-1, "PowerOff"), "current activity PowerOff after power_off", str(client.current_activity))
 
 
-
 def main():
-    for mod, name in ((aioharmony.const, "DEFAULT_WS_HUB_PORT"), (aioharmony.hubconnector_websocket, "DEFAULT_HUB_PORT"),
-                      (aioharmony.harmonyclient, "DEFAULT_WS_HUB_PORT")):
-        setattr(mod, name, str(LEGACY_PORT))
-    print("[-] aioharmony %s against the shim on port %d" % (getattr(aioharmony, "__version__", "?"), LEGACY_PORT))
-    with HubHarness(port=PORT, args=["--legacy-port", str(LEGACY_PORT), "--ssdp-port", "0"],
+    with HubHarness(args=["--legacy-port", "0"],
                     extra_config_files={"settings.json": settings(), "devices.json": devices_with_digits()},
                     extra_root_files={"luaworks/provision/preferences": {"remoteId": REMOTE_ID}}) as hub:
+        # aioharmony connects to its default port: point it at the port the kernel chose
+        for mod, name in ((aioharmony.const, "DEFAULT_WS_HUB_PORT"), (aioharmony.hubconnector_websocket, "DEFAULT_HUB_PORT"),
+                          (aioharmony.harmonyclient, "DEFAULT_WS_HUB_PORT")):
+            setattr(mod, name, str(hub.legacy_port))
+        print("[-] aioharmony %s against the shim on port %d" % (getattr(aioharmony, "__version__", "?"), hub.legacy_port))
         asyncio.run(run(hub))
     print("\n%s" % ("ALL AIOHARMONY CHECKS PASSED" if failed == 0 else "%d AIOHARMONY CHECK(S) FAILED" % failed))
     return 1 if failed else 0

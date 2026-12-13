@@ -24,7 +24,6 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HUB_BIN, HubHarness, build_hub_daemon_test  # noqa: E402
 
-PORT = 8955
 FSIZE_LIMIT = 3000  # bytes: the sample devices.json (about 4 KB) no longer fits, settings.json does
 failed = 0
 
@@ -62,7 +61,7 @@ def leftovers(hub):
 
 def full_flash_saves(hub_bin):
     print("[-] Saves that do not fit on the flash")
-    with HubHarness(port=PORT, hub_bin=hub_bin) as hub:
+    with HubHarness(hub_bin=hub_bin) as hub:
         dev_path = os.path.join(hub.data_dir, "config", "devices.json")
         map_path = os.path.join(hub.data_dir, "remote_slot1_map.json")
         layout_path = os.path.join(hub.data_dir, "web_remote_layouts.json")
@@ -120,7 +119,7 @@ def full_flash_saves(hub_bin):
 def replaced_not_rewritten():
     print("[-] ethernet.conf replaced through a temporary file")
     old = "ETH_ENABLED=0\n"
-    with HubHarness(port=PORT, extra_data_files={"ethernet.conf": old}) as hub:
+    with HubHarness(extra_data_files={"ethernet.conf": old}) as hub:
         path = os.path.join(hub.data_dir, "ethernet.conf")
         ino_before = os.stat(path)[stat.ST_INO]
         st, r = hub.http_post("/api/ethernet-save", {"eth_enabled": True, "eth_mode": "dhcp"})
@@ -137,7 +136,7 @@ def size_limit():
     under the limit it is saved. Above 4 MB the daemon itself started with no devices."""
     print("[-] devices.json size limit")
     code = "F9470" + "P1F4S1F4" * 1000  # about 9 KB a command
-    with HubHarness(port=PORT) as hub:
+    with HubHarness() as hub:
         dev_path = os.path.join(hub.data_dir, "config", "devices.json")
         before = read(dev_path)
         st, r = hub.http_post("/api/commands-batch", {"deviceId": "1", "commands": [

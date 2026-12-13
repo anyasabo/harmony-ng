@@ -17,7 +17,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, build_hub_daemon_test, BUILD_DIR  # noqa: E402
 
-PORT = 8906
 PROXY_BIN = os.path.join(BUILD_DIR, "hub_daemon_test_proxy")
 failed = 0
 
@@ -89,7 +88,7 @@ def main():
                           out=PROXY_BIN)
     print("[-] Icon proxy download limits")
     before_tmp = proxy_tmp_files()
-    with HubHarness(port=PORT, hub_bin=PROXY_BIN) as hub:
+    with HubHarness(hub_bin=PROXY_BIN) as hub:
         bindir = os.path.join(hub.mock_dir, "cache", "bin")
         os.makedirs(bindir, exist_ok=True)
         fake = os.path.join(bindir, "busybox")
@@ -97,10 +96,10 @@ def main():
             f.write(FAKE_WGET)
         os.chmod(fake, os.stat(fake).st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
-        st, body, _ = fetch(PORT, "small-Q")
+        st, body, _ = fetch(hub.port, "small-Q")
         check(st == 200 and body == b"Q" * 1000, "a small image is passed on", "status %d, %d bytes" % (st, len(body)))
 
-        st, _, dt = fetch(PORT, "big")
+        st, _, dt = fetch(hub.port, "big")
         time.sleep(0.5)
         with open(os.path.join(bindir, "big.count")) as f:
             pieces = int(f.read().strip() or 0)
@@ -108,14 +107,14 @@ def main():
         check(pieces <= 12, "the download was stopped near 2 MB, not after it ended",
               "%d of 32 pieces of 256 KB written in %.1f s" % (pieces, dt))
 
-        st, _, dt = fetch(PORT, "slow")
+        st, _, dt = fetch(hub.port, "slow")
         check(st == 502 and dt < 6, "a download slower than the time limit is stopped",
               "status %d after %.1f s" % (st, dt))
 
         results = {}
 
         def one(tag):
-            results[tag] = fetch(PORT, "small-" + tag)
+            results[tag] = fetch(hub.port, "small-" + tag)
 
         ta = threading.Thread(target=one, args=("A",))
         tb = threading.Thread(target=one, args=("B",))

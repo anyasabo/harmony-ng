@@ -12,7 +12,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 8992
 failed = 0
 
 
@@ -31,7 +30,7 @@ NEC_SIGNED = [v if i % 2 == 0 else -v for i, v in enumerate(NEC)]
 
 def main():
     print("[-] 3.11 POST /api/ir-raw")
-    with HubHarness(port=PORT) as hub:
+    with HubHarness() as hub:
         st, r = hub.http_post("/api/ir-raw", {"frequency": 38000, "timings": NEC, "port": 1, "repeats": 1})
         check(st == 200 and r.get("ok") is True and r.get("count") == len(NEC), "unsigned form accepted", "%s %s" % (st, r))
         check(r.get("duration_ms") == (sum(NEC) + 999) // 1000, "duration_ms = sum of timings", str(r))

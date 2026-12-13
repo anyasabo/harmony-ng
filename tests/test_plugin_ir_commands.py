@@ -25,7 +25,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 8954
 PID = "samsung-tv"
 IR_HDMI2 = "G:GoVideoO1 32 Bit:()(0xE0E07D82)():3"
 IR_SOURCE = "G:GoVideoO1 32 Bit:()(0xE0E0807F)():3"
@@ -156,7 +155,7 @@ def main():
     log_path = os.path.join(cfg, "hub.log")
     reload_dir = tempfile.mkdtemp(prefix="plugin_ir_reload_")
     try:
-        with HubHarness(port=PORT, config_dir=cfg, log_path=log_path) as hub:
+        with HubHarness(config_dir=cfg, log_path=log_path) as hub:
             install_manifest(hub)
 
             dev = device(hub)
@@ -322,7 +321,7 @@ def main():
 
         # 7. reload of the saved config
         log2 = os.path.join(reload_dir, "hub.log")
-        with HubHarness(port=PORT, config_dir=reload_dir, log_path=log2) as hub:
+        with HubHarness(config_dir=reload_dir, log_path=log2) as hub:
             hd = command(device(hub), "HDMI 2")
             check(hd.get("irKeyCode") == IR_HDMI2 and hd.get("irWhen") == "hdmi_via_ir",
                   "irKeyCode and irWhen kept over a reload", str(hd))

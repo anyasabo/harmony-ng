@@ -18,7 +18,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, build_hub_daemon_test, build_mock_lib  # noqa: E402
 
-PORT = 9614
 DELAY_MS = 300
 failed = 0
 
@@ -37,7 +36,7 @@ def main():
     build_mock_lib()
     build_hub_daemon_test()
     env = {"HARMONY_TEST_BACKUP_DONE_DELAY_MS": str(DELAY_MS)}
-    with HubHarness(port=PORT, env=env) as hub:
+    with HubHarness(env=env) as hub:
         t0 = time.monotonic()
         st, bundle = hub.http_get("/export/bundle", timeout=10)
         answered = time.monotonic() - t0

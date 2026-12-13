@@ -26,7 +26,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, WsClient, REPO_ROOT, BUILD_DIR  # noqa: E402
 from mock_mqtt import MockBroker, MockClient  # noqa: E402
 
-PORT = 8983
 BASE = "harmony/hub"
 failed = 0
 
@@ -70,12 +69,12 @@ def status(percent, charging, voltage, pad=0):
     return json.dumps(st, separators=(",", ":"))
 
 
-def push(client, body):
+def push(port, client, body):
     with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
         f.write(body)
         path = f.name
     try:
-        res = subprocess.run([client, str(PORT), "/api/rf/status-changed", path], capture_output=True, text=True, timeout=10)
+        res = subprocess.run([client, str(port), "/api/rf/status-changed", path], capture_output=True, text=True, timeout=10)
     finally:
         os.remove(path)
     code, _, reply = res.stdout.strip().partition(" ")
@@ -85,13 +84,13 @@ def push(client, body):
         return int(code) if code.lstrip("-").isdigit() else -1, {}
 
 
-def push_in_pieces(body, piece=200, gap=0.05):
+def push_in_pieces(port, body, piece=200, gap=0.05):
     """The same request a client sends, written in small pieces with pauses: the daemon gets the
     body in more than one read"""
     data = body.encode()
     head = ("POST /api/rf/status-changed HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n"
             "Content-Length: %d\r\nConnection: close\r\n\r\n" % len(data)).encode()
-    s = socket.create_connection(("127.0.0.1", PORT), timeout=5)
+    s = socket.create_connection(("127.0.0.1", port), timeout=5)
     s.sendall(head)
     for i in range(0, len(data), piece):
         time.sleep(gap)
@@ -126,20 +125,20 @@ def main():
     mqtt_cfg = {"enabled": True, "host": "127.0.0.1", "port": broker.port, "baseTopic": BASE, "clientId": "harmony-test",
                 "haDiscovery": False}
     try:
-        with HubHarness(port=PORT, env={"HARMONY_MQTT_LIVE": "1"}, extra_data_files={"mqtt.json": mqtt_cfg},
+        with HubHarness(env={"HARMONY_MQTT_LIVE": "1"}, extra_data_files={"mqtt.json": mqtt_cfg},
                         log_path=log) as hub:
             deadline = time.time() + 10
             while time.time() < deadline and (BASE + "/status") not in broker.retained:
                 time.sleep(0.1)
             sub = MockClient("127.0.0.1", broker.port, "observer")
             sub.subscribe(BASE + "/rf")
-            ws = WsClient("127.0.0.1", PORT)
+            ws = WsClient("127.0.0.1", hub.port)
             ws.recv_json(timeout=5)  # snapshot
 
             print("[-] a 3 KB status object through hub_rf's client")
             body = status(87, False, 3980, pad=1800)
             check(len(body) > 2048, "body well past the old 1 KB request buffer (%d bytes)" % len(body))
-            code, reply = push(client, body)
+            code, reply = push(hub.port, client, body)
             check(code == 200 and reply.get("changed") is True, "200, changed true", "%s %s" % (code, reply))
             m = next_rf(ws, 3)
             check(m is not None and m["slots"][0]["battery"]["percent"] == 87, "rf_status on the WebSocket", str(m)[:200])
@@ -150,7 +149,7 @@ def main():
             check(r is not None and json.loads(r)["slots"][0]["battery"]["percent"] == 87, "MQTT rf is retained")
 
             print("[-] the same object again: no event")
-            code, reply = push(client, body)
+            code, reply = push(hub.port, client, body)
             check(code == 200 and reply.get("changed") is False, "200, changed false", "%s %s" % (code, reply))
             check(next_rf(ws, 1.5) is None, "no rf_status emitted")
 
@@ -158,12 +157,12 @@ def main():
             moved = json.loads(body)
             moved["slots"][0]["link"]["frames_rx"] = 999
             moved["slots"][0]["battery"]["voltage_mv"] = 3975
-            code, reply = push(client, json.dumps(moved, separators=(",", ":")))
+            code, reply = push(hub.port, client, json.dumps(moved, separators=(",", ":")))
             check(code == 200 and reply.get("changed") is False, "200, changed false", "%s %s" % (code, reply))
             check(next_rf(ws, 1.5) is None, "no rf_status emitted")
 
             print("[-] charging, body in several pieces")
-            code, reply = push_in_pieces(status(88, True, 4120, pad=1800))
+            code, reply = push_in_pieces(hub.port, status(88, True, 4120, pad=1800))
             check(code == 200 and reply.get("changed") is True, "200, changed true", "%s %s" % (code, reply))
             m = next_rf(ws, 3)
             check(m is not None and m["slots"][0]["battery"]["charging"] is True, "charging on the WebSocket", str(m)[:200])
@@ -178,15 +177,15 @@ def main():
                   "the snapshot carries the pushed status", str(snap)[:200] if snap else "no snapshot")
 
             print("[-] a body that is not a status object")
-            code, _ = push(client, "{\"slots\": [")
+            code, _ = push(hub.port, client, "{\"slots\": [")
             check(code == 400, "400 for a cut body", str(code))
-            push(client, "not json")
+            push(hub.port, client, "not json")
             time.sleep(0.3)
             with open(log, errors="replace") as f:
                 text = f.read()
             check(text.count("body is not a status object") == 1, "rejection logged once per streak",
                   str(text.count("body is not a status object")))
-            code, reply = push(client, status(89, True, 4130))
+            code, reply = push(hub.port, client, status(89, True, 4130))
             check(code == 200 and reply.get("changed") is True, "accepted again")
             with open(log, errors="replace") as f:
                 text = f.read()

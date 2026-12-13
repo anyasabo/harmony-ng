@@ -13,7 +13,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 8962
 failed = 0
 
 
@@ -49,7 +48,7 @@ def summary(act):
 def main():
     print("[-] POST /api/activity-save matches by id only")
     step = [{"type": "Command", "command": "Home", "deviceId": "2"}]
-    with HubHarness(port=PORT) as hub:
+    with HubHarness() as hub:
         # One save by id first: the daemon rewrites the whole file with canonical steps
         hub.http_post("/api/activity-save", {"id": "11", "name": "Media Player"})
         before = activities(hub)

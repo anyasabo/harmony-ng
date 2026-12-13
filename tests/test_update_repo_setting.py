@@ -15,7 +15,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, build_hub_daemon_test  # noqa: E402
 
-PORT = 8939
 failed = 0
 
 
@@ -36,7 +35,7 @@ def stored(hub):
 def main():
     build_hub_daemon_test()
     fork = "https://raw.githubusercontent.com/someone/fork/ota"
-    with HubHarness(port=PORT) as hub:
+    with HubHarness() as hub:
         st, r = hub.http_post("/api/settings", {"update_repo": fork})
         check(st == 200 and r.get("update_repo") == fork, "valid source saved", "%s %s" % (st, r))
         check(stored(hub) == fork, "valid source in settings.json")
@@ -64,7 +63,7 @@ def main():
         check(st == 200 and stored(hub) == "", "empty clears the source", "%s %s" % (st, r))
 
     # a settings.json from a backup or an import: normalised when it is loaded
-    with HubHarness(port=PORT, extra_config_files={"settings.json": {"update_repo": fork + "/bin/mips/"}}) as hub:
+    with HubHarness(extra_config_files={"settings.json": {"update_repo": fork + "/bin/mips/"}}) as hub:
         st, r = hub.http_get("/api/settings")
         check(r.get("update_repo") == fork, "normalised at load", str(r.get("update_repo")))
     if failed:

@@ -38,11 +38,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 from mock_mqtt import MockBroker, MockClient  # noqa: E402
 
-PORT = 9420
-PORT_AUTH = 9421
-PORT_MQTT = 9422
-PORT_LIMIT = 9423
-PORT_CLOCK = 9424
 BASE = "harmony/hub"
 BT_STATUS_FILE = "/tmp/hub_btstack_status.json"
 SHIELD = "00:1A:2B:3C:4D:5E"
@@ -127,12 +122,16 @@ class Listener:
             c.close()
 
 
+CLOSED = []  # sockets of closed_port(): bound, not listening
+
+
 def closed_port():
+    """A port where a connection is refused. Its socket stays bound without listen(): closed, it
+    could go to another test that runs at the same time, and that one could listen on it."""
     s = socket.socket()
     s.bind(("127.0.0.1", 0))
-    p = s.getsockname()[1]
-    s.close()
-    return p
+    CLOSED.append(s)
+    return s.getsockname()[1]
 
 
 def has_default_route():
@@ -222,7 +221,7 @@ def test_main():
     write_bt([bt_host(False, None, 0)])
     log = tempfile.NamedTemporaryFile(prefix="ds_hub_", suffix=".log", delete=False).name
     try:
-        with HubHarness(port=PORT, env=env, log_path=log,
+        with HubHarness(env=env, log_path=log,
                         extra_config_files={"devices.json": devices_config(ports)}) as hub:
             st, s = hub.http_get("/api/status")
             check("device_state" in (s or {}).get("capabilities", []), "capability device_state in GET /api/status", str(s)[:200])
@@ -471,7 +470,7 @@ def test_probe_limit():
     devs = [{"id": str(i + 1), "name": "P%d" % (i + 1), "type": "IR", "stateSource": "probe",
              "stateProbe": {"host": "127.0.0.1", "port": ports[i]}} for i in range(32)]
     devs.append({"id": "33", "name": "P33", "type": "IR"})
-    with HubHarness(port=PORT_LIMIT, env=env, extra_config_files={"devices.json": {"devices": devs}}) as hub:
+    with HubHarness(env=env, extra_config_files={"devices.json": {"devices": devs}}) as hub:
         st, r = hub.http_post("/api/device-save", {"deviceId": "33", "stateSource": "probe",
                                                     "stateProbe": {"host": "127.0.0.1", "port": ports[32]}})
         check(st == 400 and r.get("error") == "at most 32 devices can have a probe", "a 33rd probe: 400", str(r))
@@ -487,7 +486,7 @@ def test_user_role():
         {"username": "admin", "password": "secret123", "role": "admin"},
         {"username": "guest", "password": "guestpass", "role": "user"}]}
     cfg = {"devices": [{"id": "9", "name": "HA lamp", "type": "IR", "stateSource": "ha"}]}
-    with HubHarness(port=PORT_AUTH, host="127.0.0.2", extra_config_files={"users.json": users, "devices.json": cfg}) as hub:
+    with HubHarness(host="127.0.0.2", extra_config_files={"users.json": users, "devices.json": cfg}) as hub:
         st, r = hub.http_post("/api/auth/token", {"username": "guest", "password": "guestpass"})
         tok = r.get("access_token") if isinstance(r, dict) else None
         check(st == 200 and tok, "user token", str(r))
@@ -526,7 +525,7 @@ def test_mqtt():
     write_bt(hosts([False, False, False]))
     topic = BASE + "/device_state"
     try:
-        with HubHarness(port=PORT_MQTT, env=env, extra_data_files={"mqtt.json": mqtt_cfg},
+        with HubHarness(env=env, extra_data_files={"mqtt.json": mqtt_cfg},
                         extra_config_files={"devices.json": cfg}) as hub:
             deadline = time.time() + 10
             while time.time() < deadline and topic not in broker.retained:
@@ -621,7 +620,7 @@ def test_mqtt_clock():
         return out
 
     try:
-        with HubHarness(port=PORT_CLOCK, env=env, extra_data_files={"mqtt.json": mqtt_cfg},
+        with HubHarness(env=env, extra_data_files={"mqtt.json": mqtt_cfg},
                         extra_config_files={"devices.json": cfg}):
             deadline = time.time() + 10
             while time.time() < deadline and topic not in broker.retained:

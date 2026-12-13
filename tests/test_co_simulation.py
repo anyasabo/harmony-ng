@@ -15,7 +15,9 @@ battery code are tested by test_remote_mock_ui.c and the remote unit tests.
 
 import os
 import sys
+import tempfile
 import time
+import shutil
 import subprocess
 import urllib.request
 import urllib.error
@@ -34,9 +36,9 @@ from mock_controller import MockHardwareController
 from mock_rf_router import CC2544VirtualRouter
 
 REPO_ROOT = os.path.abspath(os.path.join(SCRIPT_DIR, ".."))
-TEST_PORT = 8998
 MOCK_BASE = "/tmp/harmony_mock"
 
+from hub_harness import read_port_file  # noqa: E402
 from ir_rx_signal import ir_rx_bitstream  # noqa: E402  (the receiver's data, shared with test_ws_events)
 
 # Unit id of the co-simulation Hub and the MQTT client id derived from it (mqtt_client_id_for_hub:
@@ -76,6 +78,7 @@ class CoSimulationRunner:
         self.mock_ctrl = MockHardwareController(MOCK_BASE)
         self.rf_router = CC2544VirtualRouter(MOCK_BASE)
         self.hub_proc = None
+        self.port = None  # the daemon's port, from its --port-file
         self.hub_log_path = os.path.join(REPO_ROOT, "build/tmp/test_host", "co_sim_hub_daemon.log")
         self.passed = 0
         self.failed = 0
@@ -89,7 +92,7 @@ class CoSimulationRunner:
             print(f"  [\033[91mFAIL\033[0m] {test_name} - {detail}")
 
     def http_get(self, path):
-        url = f"http://127.0.0.1:{TEST_PORT}{path}"
+        url = f"http://127.0.0.1:{self.port}{path}"
         req = urllib.request.Request(url, headers={"Accept": "application/json"})
         try:
             with urllib.request.urlopen(req, timeout=3.0) as resp:
@@ -98,7 +101,7 @@ class CoSimulationRunner:
             return 0, str(e)
 
     def http_post(self, path, payload):
-        url = f"http://127.0.0.1:{TEST_PORT}{path}"
+        url = f"http://127.0.0.1:{self.port}{path}"
         data = json.dumps(payload).encode()
         req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
         try:
@@ -111,7 +114,7 @@ class CoSimulationRunner:
 
     def http_post_status(self, path, payload, timeout=15.0):
         """POST that keeps the status code of an error reply (http_post turns those into 0)"""
-        url = f"http://127.0.0.1:{TEST_PORT}{path}"
+        url = f"http://127.0.0.1:{self.port}{path}"
         req = urllib.request.Request(url, data=json.dumps(payload).encode(),
                                      headers={"Content-Type": "application/json"})
         try:
@@ -153,7 +156,7 @@ class CoSimulationRunner:
                 print(f"Compilation failed: {e}")
                 sys.exit(1)
 
-        print(f"[-] Launching Hub Daemon on port {TEST_PORT}...")
+        print("[-] Launching Hub Daemon on a port the kernel chooses...")
         env = os.environ.copy()
         env["HARMONY_MOCK_DIR"] = MOCK_BASE
         env["HARMONY_MOCK_ROLE"] = "hub"
@@ -167,26 +170,27 @@ class CoSimulationRunner:
         with open(self.mfg_path, "wb") as f:
             f.write(mfg_image(COSIM_UNIT_ID))
 
+        # a private folder: MOCK_BASE is shared, and another run could leave its own port file there
+        port_dir = tempfile.mkdtemp(prefix="cosim_ports_")
+        port_file = os.path.join(port_dir, "ports.json")
         self.hub_proc = subprocess.Popen(
-            [hub_bin, "--dry-run", "--port", str(TEST_PORT), "--mfg-file", self.mfg_path],
+            [hub_bin, "--dry-run", "--port", "0", "--port-file", port_file, "--mfg-file", self.mfg_path],
             env=env, stdout=open(self.hub_log_path, "w"), stderr=subprocess.STDOUT
         )
 
-        # Wait for daemon to respond
+        # Wait for daemon to respond (on the port it writes to the port file)
         live = False
         for _ in range(15):
             time.sleep(0.2)
-            st, _ = self.http_get("/health")
+            if self.hub_proc.poll() is not None:
+                break
+            self.port = read_port_file(port_file).get("http")
+            st, _ = self.http_get("/health") if self.port else (0, None)
             if st == 200:
                 live = True
                 break
-
-        # The answer must come from this daemon: one left running by an earlier aborted run
-        # holds the port, this one exits on the bind error, and the health check still passes
-        if live and self.hub_proc.poll() is not None:
-            live = False
-            print(f"[!] Port {TEST_PORT} is answered by another process; the test daemon exited")
-        self.record("Hub Daemon Startup & Health", live, f"Port {TEST_PORT}")
+        shutil.rmtree(port_dir, ignore_errors=True)
+        self.record("Hub Daemon Startup & Health", live, f"Port {self.port}")
         if not live:
             self.cleanup()
             return

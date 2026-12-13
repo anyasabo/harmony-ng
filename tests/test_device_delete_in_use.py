@@ -17,7 +17,7 @@ Deleting a device that is still used is refused (as agreed in #220): POST /api/d
 - a slot counts when hub_rf reports it active, or, inactive, while its version file names a remote
   (remote_id or skin: an unpair clears them); hub_rf down: when its version file exists; a hub_rf that answers slowly does not hold the request past ~1.5 s
 - a map rewritten by a delete stays compact: a large map stays readable by the editors
-The daemon runs with --dry-run on a private mock root (port 9202); a fake hub_rf status on 9203.
+The daemon runs with --dry-run on a private mock root; a fake hub_rf status (HARMONY_TEST_RF_PORT).
 """
 
 import http.server
@@ -32,8 +32,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 9202
-RF_PORT = 9203
 failures = []
 
 
@@ -123,11 +121,11 @@ def map_file(hub, slot):
 def main():
     cfg = config_dir()
     ble_map = {"activities": {"10": {"OK": {"action": "device_cmd", "deviceId": "7", "command": "Select"}}}}
-    rf = http.server.ThreadingHTTPServer(("127.0.0.1", RF_PORT), FakeRf)
+    rf = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeRf)
     rf.daemon_threads = True
     threading.Thread(target=rf.serve_forever, daemon=True).start()
     try:
-        with HubHarness(port=PORT, config_dir=cfg, env={"HARMONY_TEST_RF_PORT": str(RF_PORT)},
+        with HubHarness(config_dir=cfg, env={"HARMONY_TEST_RF_PORT": str(rf.server_address[1])},
                         extra_data_files={"bt_remote_map.json": ble_map}) as hub:
             print("[-] a device in activity sequences and remote keys")
             st, r = hub.http_post("/api/device-delete", {"deviceId": "1"})
@@ -211,14 +209,14 @@ def main():
 
         print("[-] hub_rf says the slot is not active: counted only while its version file names a remote")
         FakeRf.slot1_active = False
-        with HubHarness(port=PORT, config_dir=cfg, env={"HARMONY_TEST_RF_PORT": str(RF_PORT)},
+        with HubHarness(config_dir=cfg, env={"HARMONY_TEST_RF_PORT": str(rf.server_address[1])},
                         extra_data_files={"remote_slot1_version.json": {"slot": 1, "version": "2.4.2",
                                                                          "remote_id": "20141001120000-000002"}}) as hub:
             st, r = hub.http_post("/api/device-delete", {"deviceId": "4"})
             maps = {u.get("slot"): u.get("keys") for u in users_of(r, "remote_map")}
             check(st == 409 and 1 in maps and "activities/11/screen_buttons/0" in maps[1], "slot 1 counted: its file names a remote",
                   "%s %s" % (st, r))
-        with HubHarness(port=PORT, config_dir=cfg, env={"HARMONY_TEST_RF_PORT": str(RF_PORT)},
+        with HubHarness(config_dir=cfg, env={"HARMONY_TEST_RF_PORT": str(rf.server_address[1])},
                         extra_data_files={"remote_slot1_version.json": {"slot": 1, "version": "2.4.2"}}) as hub:
             st, r = hub.http_post("/api/device-delete", {"deviceId": "4"})
             check(not users_of(r, "remote_map"), "slot 1 unpaired (no remote_id or skin in its file): not counted",
@@ -227,7 +225,7 @@ def main():
 
         print("[-] a slow hub_rf does not hold the request")
         FakeRf.trickle = True
-        with HubHarness(port=PORT, config_dir=cfg, env={"HARMONY_TEST_RF_PORT": str(RF_PORT)}) as hub:
+        with HubHarness(config_dir=cfg, env={"HARMONY_TEST_RF_PORT": str(rf.server_address[1])}) as hub:
             t0 = time.time()
             st, r = hub.http_post("/api/device-delete", {"deviceId": "4"}, timeout=10)
             took = time.time() - t0
@@ -241,7 +239,7 @@ def main():
             big["activities"]["10"]["K%04d" % i] = {"type": "command", "action": "device_cmd", "deviceId": "1",
                                                      "command": "Command%04d" % i}
         compact = json.dumps(big, separators=(",", ":"))
-        with HubHarness(port=PORT, config_dir=cfg, env={"HARMONY_TEST_RF_PORT": str(RF_PORT)},
+        with HubHarness(config_dir=cfg, env={"HARMONY_TEST_RF_PORT": str(rf.server_address[1])},
                         extra_data_files={"remote_slot1_map.json": compact}) as hub:
             st, r = hub.http_post("/api/activity-delete", {"id": "12"})
             size = os.path.getsize(os.path.join(hub.data_dir, "remote_slot1_map.json"))
@@ -264,7 +262,7 @@ def main():
                                                  "command": "C%d" % k} for k in range(300)} for i in (10, 20, 21, 22, 23)},
              "devices": {}}
         json.dump(m, open(os.path.join(two, "remote_slot1_map.json"), "w"), separators=(",", ":"))
-        with HubHarness(port=PORT, config_dir=two, env={"HARMONY_TEST_RF_PORT": str(RF_PORT)},
+        with HubHarness(config_dir=two, env={"HARMONY_TEST_RF_PORT": str(rf.server_address[1])},
                         extra_data_files={"remote_slot1_map.json.drop": "half a map from a power cut"}) as hub:
             results = []
             ths = [threading.Thread(target=lambda a=a: results.append(hub.http_post("/api/activity-delete", {"id": a})[0]))
@@ -280,7 +278,7 @@ def main():
 
         print("[-] without hub_rf: a slot counts when its version file exists")
         rf.shutdown()
-        with HubHarness(port=PORT, config_dir=cfg, env={"HARMONY_TEST_RF_PORT": str(RF_PORT)},
+        with HubHarness(config_dir=cfg, env={"HARMONY_TEST_RF_PORT": str(rf.server_address[1])},
                         extra_data_files={"remote_slot2_version.json": {"slot": 2, "version": "2.4.2"}}) as hub:
             st, r = hub.http_post("/api/device-delete", {"deviceId": "4"})
             maps = {u.get("slot"): u.get("keys") for u in users_of(r, "remote_map")}

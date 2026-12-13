@@ -3,7 +3,7 @@
 # Wi-Fi values written as typed, checked before use, one Wi-Fi test at a time (wifi_config.c)
 build_test -Wall -O2 -pthread -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_wpa_conf" "$SCRIPT_DIR/test_wpa_conf.c" \
     "$REPO_ROOT/payload/source/hub_network_util.c" "$REPO_ROOT/payload/source/wifi_config.c" "$REPO_ROOT/payload/source/cJSON.c" -ldl -lm && "$BUILD_DIR/test_wpa_conf"
-# Wi-Fi and static Ethernet settings the Hub cannot use get 400 (daemon on a private mock root, port 9143)
+# Wi-Fi and static Ethernet settings the Hub cannot use get 400 (daemon on a private mock root)
 python3 "$SCRIPT_DIR/test_network_settings_api.py"
 python3 "$SCRIPT_DIR/test_usb_storage.py"
 # network_manager.sh: Ethernet settings read, DNS list, wpa_supplicant configuration file
@@ -17,7 +17,7 @@ build_test -Wall -O2 -DNET_SYSFS="\"$BUILD_DIR/usb_eth_sysfs/class/net\"" -I"$RE
 python3 "$SCRIPT_DIR/test_update_sh.py"
 # releases shown but installed with the bundle only (another major version, release.json), the beta channel
 python3 "$SCRIPT_DIR/test_update_channel_notice.py"
-# update-apply refused while one runs (409), update-check writes only on change (port 9145)
+# update-apply refused while one runs (409), update-check writes only on change
 python3 "$SCRIPT_DIR/test_update_api_once.py"
 # factory_reset.sh: supervisors stopped, sync and read-only remount before the reset
 python3 "$SCRIPT_DIR/test_factory_reset_sh.py"

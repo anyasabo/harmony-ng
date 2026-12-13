@@ -16,9 +16,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 9268
-LEGACY_PORT = 9269
-SSDP_PORT = 9270
 URN = "urn:myharmony-com:device:harmony:1"
 failed = 0
 
@@ -97,11 +94,11 @@ def settings_legacy_on():
     return s
 
 
-def msearch(data, timeout=1.0):
+def msearch(port, data, timeout=1.0):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.settimeout(timeout)
     s.bind(("127.0.0.1", 0))
-    s.sendto(data, ("127.0.0.1", SSDP_PORT))
+    s.sendto(data, ("127.0.0.1", port))
     try:
         reply, _ = s.recvfrom(4096)
     except socket.timeout:
@@ -111,10 +108,10 @@ def msearch(data, timeout=1.0):
 
 
 def main():
-    args = ["--legacy-port", str(LEGACY_PORT), "--ssdp-port", str(SSDP_PORT)]
-    with HubHarness(port=PORT, args=args, extra_config_files={"settings.json": settings_legacy_on()}) as hub:
+    args = ["--legacy-port", "0", "--ssdp-port", "0"]
+    with HubHarness(args=args, extra_config_files={"settings.json": settings_legacy_on()}) as hub:
         time.sleep(0.5)
-        for label, port, path in (("API port", PORT, "/health"), ("compatibility port", LEGACY_PORT, "/description")):
+        for label, port, path in (("API port", hub.port, "/health"), ("compatibility port", hub.legacy_port, "/description")):
             print("[-] HTTP parser of the %s" % label)
             check(good_request(port, path), "good request answered before")
             for name, data in HTTP_CASES:
@@ -127,11 +124,11 @@ def main():
         print("[-] SSDP M-SEARCH parser")
         good = ("M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\nST: %s\r\n\r\n"
                 % URN).encode()
-        check(msearch(good, 2.0).startswith(b"HTTP/1.1 200 OK"), "good M-SEARCH answered before")
+        check(msearch(hub.ssdp_port, good, 2.0).startswith(b"HTTP/1.1 200 OK"), "good M-SEARCH answered before")
         for name, data in SSDP_CASES:
-            reply = msearch(data)
+            reply = msearch(hub.ssdp_port, data)
             check(reply == b"", "%s: no reply" % name, reply[:60])
-        check(hub.proc.poll() is None and msearch(good, 2.0).startswith(b"HTTP/1.1 200 OK"),
+        check(hub.proc.poll() is None and msearch(hub.ssdp_port, good, 2.0).startswith(b"HTTP/1.1 200 OK"),
               "good M-SEARCH answered after")
 
     if failed:

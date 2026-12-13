@@ -30,7 +30,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 from mock_mqtt import MockBroker, MockClient  # noqa: E402
 
-PORT = 9267
 BASE = "harmony/seqtest"
 failed = 0
 
@@ -129,7 +128,7 @@ def main():
                 "clientId": "harmony-seqtest", "haDiscovery": False}
     log_path = tempfile.mktemp(prefix="mqtt_seq_", suffix=".log")
     try:
-        with HubHarness(port=PORT, env={"HARMONY_MQTT_LIVE": "1"}, log_path=log_path,
+        with HubHarness(env={"HARMONY_MQTT_LIVE": "1"}, log_path=log_path,
                         extra_data_files={"mqtt.json": mqtt_cfg}):
             log = LogFollower(log_path)
             log.start()

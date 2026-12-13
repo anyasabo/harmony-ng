@@ -13,7 +13,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 9641
 failed = 0
 USERS = {"auth_enabled": True, "users": [{"username": "admin", "password": "secret123", "role": "admin"}]}
 MAN = {"id": "ranger", "name": "Ranger", "version": "1.0.0", "entrypoint": "bin/drv",
@@ -61,7 +60,7 @@ def main():
     print("[-] Device save keeps command ranges")
     full = MAN["device_definition"]["default_commands"]
     bare = [{"name": c["name"], "keyCode": c["keyCode"], "raw": c["keyCode"]} for c in full]
-    with HubHarness(port=PORT, args=["--dry-run"], extra_config_files={"users.json": USERS}) as hub:
+    with HubHarness(args=["--dry-run"], extra_config_files={"users.json": USERS}) as hub:
         install(hub)
         base = {"type": "plugin:ranger", "plugin": "ranger", "config": {"mac": ""}}
 

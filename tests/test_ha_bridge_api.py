@@ -30,7 +30,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import SAMPLE_CONFIG, HubHarness, WsClient, WsHandshakeError, _http  # noqa: E402
 
-PORT = 8961
+PORT = None  # the port of the test daemon that runs now, set by each test from HubHarness.port
 HOST = "127.0.0.2"  # not trusted as loopback
 USERS = {
     "auth_enabled": True,
@@ -237,6 +237,7 @@ def downgrade_and_restore(backup_ha):
     """A Hub after a downgrade and upgrade (12.3 "Downgrade": type kept, source, ha and the command
     fields dropped by main): such devices are plain. Then a restore on a Hub without Home Assistant
     devices or instance (12.3 "Import on a Hub without them") and the first catalog."""
+    global PORT
     print("[-] Home Assistant bridge: plain devices left by a downgrade, import on a Hub without them")
     with open(os.path.join(SAMPLE_CONFIG, "devices.json")) as f:
         sample = json.load(f)
@@ -245,7 +246,8 @@ def downgrade_and_restore(backup_ha):
                 {"id": "31", "name": "Old scenes", "type": "HomeAssistant",
                  "commands": [{"id": "c_0002", "name": "Movie"}]}]
     devices = {"devices": list(sample["devices"]) + plain_ha}
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS, "devices.json": devices}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS, "devices.json": devices}) as hub:
+        PORT = hub.port
         session = login("admin", "secret123")
         admin_tok = make_pat(session, "ha-bridge", "admin")
         st, r = call("GET", "/api/ha-bridge", tok=session)
@@ -306,8 +308,10 @@ def import_odd_ids():
     """Second review of #423: an import that takes Home Assistant devices whose ids are not numbers
     keeps them (haImportPending), drops their commands without ha.key, and both the import and a
     device-delete send the ha_bridge event (12.6)."""
+    global PORT
     print("[-] Home Assistant bridge: import of devices with ids that are not numbers, events")
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS}) as hub:
+        PORT = hub.port
         session = login("admin", "secret123")
         user_tok = make_pat(session, "watch", "user")
         watcher = Bridge(user_tok)
@@ -411,6 +415,7 @@ def loader_repairs_nameless_ha():
     """Sixth review of #423 (finding 2): on load, sanitize_ha_device() still repairs a damaged
     devices.json (device without string name gets its id, nameless keyed command is dropped) so a
     subsequent catalog restores the command with its catalog name."""
+    global PORT
     print("[-] Home Assistant bridge: loader repairs damaged devices.json (nameless HA device/command)")
     damaged = {"devices": [
         {"id": "21", "type": "HomeAssistant", "source": "ha", "group": "light", "area": None,
@@ -427,7 +432,8 @@ def loader_repairs_nameless_ha():
               "ha": {"key": SCENES["commands"][0]["key"], "exported": True}},
          ]},
     ]}
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS, "devices.json": damaged}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS, "devices.json": damaged}) as hub:
+        PORT = hub.port
         session = login("admin", "secret123")
         admin_tok = make_pat(session, "ha-bridge", "admin")
         st, r = call("GET", "/api/devices", tok=session)
@@ -471,10 +477,12 @@ def power_seq_roundtrip_and_rf_copy():
     4) /api/rf-mapping-copy early refusals (400), write failures (500), and success (200) leave
        the config store write lock free, and overwriting the last reference to an unexported HA
        device prunes it."""
+    global PORT
     print("[-] Home Assistant bridge: power sequence deviceId \"0\" round trip, keep rule, device-state feed, rf-mapping-copy")
     exported_devs = None
     lamp_copy = entry("lamp_copy_prune", "Copy Lamp", [cmd("on", "On")])
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS}) as hub:
+        PORT = hub.port
         session = login("admin", "secret123")
         admin_tok = make_pat(session, "ha-bridge", "admin")
         b = Bridge(admin_tok)
@@ -563,7 +571,8 @@ def power_seq_roundtrip_and_rf_copy():
         b.close()
 
     # restore Hub 1's devices.json (with stored deviceId "0" powerOnSequence) onto a fresh Hub
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS}) as hub:
+        PORT = hub.port
         session = login("admin", "secret123")
         st, r = call("POST", "/import", {"target": "devices", "payload": {"devices": exported_devs}}, session)
         taken = ha_devices(hub)
@@ -576,8 +585,10 @@ def device_state_ha_budget():
     """Eighth review of #423 (finding 1): 64 places in the 96-entry device state table are reserved
     for Home Assistant devices; plain devices take at most 32, so 32 plain + 64 HA with state: true
     all appear in GET /api/device-state."""
+    global PORT
     print("[-] Home Assistant bridge: device state table budget (32 plain + 64 HA = 96)")
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS}) as hub:
+        PORT = hub.port
         session = login("admin", "secret123")
         admin_tok = make_pat(session, "ha-bridge", "admin")
         ok_plain = 0
@@ -605,8 +616,10 @@ def device_state_ha_budget():
 
 
 def main():
+    global PORT
     print("[-] Home Assistant bridge: catalog, refusals, rules for the other writers, forget")
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS}) as hub:
+        PORT = hub.port
         session = login("admin", "secret123")
         admin_tok = make_pat(session, "ha-bridge", "admin")
         user_tok = make_pat(session, "viewer", "user")

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Route checks of hub_daemon (port 9101, own mock root, clients bound to 127.0.0.2, auth off):
+Route checks of hub_daemon (own mock root, clients bound to 127.0.0.2, auth off):
 
  1  the key map and layout saves refuse a body their readers would not load (not JSON, not an
     object, empty, larger than the readers take) and keep the stored file
@@ -33,7 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import TMP_WWW, HubHarness  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 
-PORT = 9101
+PORT = None  # the port of the test daemon that runs now, set by each test from HubHarness.port
 HOST = "127.0.0.2"
 failed = 0
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
@@ -88,8 +88,10 @@ def read(path):
 
 
 def test_map_saves():
+    global PORT
     print("[-] 1  key map and layout saves")
-    with HubHarness(port=PORT, host=HOST) as hub:
+    with HubHarness(host=HOST) as hub:
+        PORT = hub.port
         layouts = os.path.join(hub.data_dir, "web_remote_layouts.json")
         slot1 = os.path.join(hub.data_dir, "remote_slot1_map.json")
         btmap = os.path.join(hub.data_dir, "bt_remote_map.json")
@@ -124,11 +126,13 @@ def upload(name, data):
 
 
 def test_icons():
+    global PORT
     print("[-] 2  custom icons")
     tag = "p%d" % os.getpid()
     tmp_icons = os.path.join(TMP_WWW, "assets", "icons")
     made = []
-    with HubHarness(port=PORT, host=HOST, extra_root_files={"harmony/custom_icons/.keep": ""}) as hub:
+    with HubHarness(host=HOST, extra_root_files={"harmony/custom_icons/.keep": ""}) as hub:
+        PORT = hub.port
         cache_icons = os.path.join(hub.mock_dir, "cache", "www", "assets", "icons")
         os.makedirs(cache_icons, exist_ok=True)
         custom = os.path.join(hub.data_dir, "custom_icons")
@@ -186,6 +190,7 @@ def test_icons():
 
 
 def test_packed_icons():
+    global PORT
     print("[-] 9  stock icons read from the packed icon archive")
     import icon_pack
     import test_icon_pack
@@ -195,7 +200,8 @@ def test_packed_icons():
     with open(os.path.join(tmp_icons, "stale%s.png" % tag), "wb") as f:
         f.write(PNG_SIG)
     files = test_icon_pack.make_files()
-    with HubHarness(port=PORT, host=HOST) as hub:
+    with HubHarness(host=HOST) as hub:
+        PORT = hub.port
         os.makedirs(os.path.join(hub.mock_dir, "cache"), exist_ok=True)
         archive = os.path.join(hub.mock_dir, "cache", "icons.tar.gz")
         test_icon_pack.make_archive(archive, files)
@@ -238,6 +244,7 @@ def header_pack_version():
 
 
 def test_other_version_pack():
+    global PORT
     print("[-] 10 a packed icon archive of another pack version: unpacked into /tmp (RAM) only when it fits")
     import shutil
     import icon_pack
@@ -269,8 +276,9 @@ def test_other_version_pack():
         shutil.rmtree(tmp_icons, ignore_errors=True)
         os.makedirs(os.path.join(TMP_WWW, "assets"), exist_ok=True)
         try:
-            with HubHarness(port=PORT, host=HOST, log_path=log_path,
+            with HubHarness(host=HOST, log_path=log_path,
                             env={"HARMONY_TEST_FREE_RAM_KB": free_kb, "HARMONY_TEST_EXTRACT_DELAY_MS": "200"}) as hub:
+                PORT = hub.port
                 os.makedirs(os.path.join(hub.mock_dir, "cache"), exist_ok=True)
                 archive = os.path.join(hub.mock_dir, "cache", "icons.tar.gz")
                 other_pack(archive)
@@ -320,8 +328,10 @@ def test_other_version_pack():
 
 
 def test_query_params():
+    global PORT
     print("[-] 3  query parameters, 4  log files")
-    with HubHarness(port=PORT, host=HOST, extra_data_files={"mqtt.json": {"enabled": False, "password": "x"}}) as hub:
+    with HubHarness(host=HOST, extra_data_files={"mqtt.json": {"enabled": False, "password": "x"}}) as hub:
+        PORT = hub.port
         mode = os.stat(os.path.join(hub.data_dir, "mqtt.json")).st_mode & 0o777
         check(mode == 0o600, "mqtt.json (broker password) readable by its owner only", oct(mode))
         st, r = raw("GET", "/api/logs?source=rf&_=123")
@@ -383,9 +393,11 @@ def test_query_params():
 
 
 def test_no_stock_resources_delete():
+    global PORT
     print("[-] 8  no stock resources delete")
     stock = {"resources/DeviceList.json": "x" * 3000}
-    with HubHarness(port=PORT, host=HOST, extra_root_files=stock) as hub:
+    with HubHarness(host=HOST, extra_root_files=stock) as hub:
+        PORT = hub.port
         res_dir = os.path.join(hub.mock_dir, "data", "resources")
         st, r = raw("GET", "/api/disk-space")
         check(st == 200 and not any(k.startswith(("stock_resources", "can_empty")) for k in r),

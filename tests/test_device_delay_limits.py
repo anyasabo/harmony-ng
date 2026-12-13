@@ -17,7 +17,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 8942
 FIELDS = ("interDeviceDelay", "interKeyDelay", "holdInterKeyDelay")
 failed = 0
 
@@ -41,7 +40,7 @@ def device(hub, dev_id):
 
 def main():
     print("[-] Device send delays limited to 0..10000 ms")
-    with HubHarness(port=PORT) as hub:
+    with HubHarness() as hub:
         before = device(hub, "1")
         for field in FIELDS:
             for bad in (10001, 600000, "600000", -1, -5000):
@@ -66,7 +65,7 @@ def main():
     for d in devs["devices"]:
         if str(d.get("id")) == "2":
             d.update({"interDeviceDelay": 600000, "interKeyDelay": 20000, "holdInterKeyDelay": 10000})
-    with HubHarness(port=PORT, extra_config_files={"devices.json": devs}) as hub:
+    with HubHarness(extra_config_files={"devices.json": devs}) as hub:
         st, body = hub.http_get("/api/devices")
         d2 = [d for d in (body.get("devices", []) if isinstance(body, dict) else []) if str(d.get("id")) == "2"]
         d2 = d2[0] if d2 else {}

@@ -17,7 +17,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 8984
 MIRROR = "/tmp/current_activity"
 TARGET = "/tmp/activity_target"
 
@@ -86,7 +85,7 @@ def check_step_delay_after_send(check):
     command came at once and the dispatcher's 90 ms same-button filter dropped it."""
     cfg = repeat_config_dir()
     try:
-        with HubHarness(port=PORT, config_dir=cfg) as hub:
+        with HubHarness(config_dir=cfg) as hub:
             st, r = hub.http_post("/api/settings", {"dry_run": False})
             check(st == 200 and r.get("dry_run") is False, "dry run off (real sends to the mock /dev/i2s)", "%s %s" % (st, r))
             with open(os.path.join(hub.mock_dir, "i2s_tx_ms"), "w") as f:
@@ -138,7 +137,7 @@ def main():
     cfg = config_dir()
     log_path = os.path.join(cfg, "hub.log")
     try:
-        with HubHarness(port=PORT, config_dir=cfg, log_path=log_path) as hub:
+        with HubHarness(config_dir=cfg, log_path=log_path) as hub:
             # 1. Start activity 12
             st, _ = hub.http_post("/api/activity", {"activity": "12"})
             check(st == 200, "start activity 12 requested")

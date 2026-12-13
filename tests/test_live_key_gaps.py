@@ -34,7 +34,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 from key_pipe_reader import KeyPipeReader  # noqa: E402
 
-PORT = 8947
 BOX = "00:11:22:33:44:07"
 CONSOLE = "00:11:22:33:44:08"
 failed = 0
@@ -89,7 +88,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="livekey_", dir="/tmp" if os.path.isdir("/tmp") else None) as tmp:
         sock_path = os.path.join(tmp, "keys.sock")
         log_path = os.path.join(tmp, "daemon.log")
-        with HubHarness(port=PORT, log_path=log_path, args=["--key-socket", sock_path],
+        with HubHarness(log_path=log_path, args=["--key-socket", sock_path],
                         extra_config_files={"devices.json": devices_with_bt()}) as hub, \
                 KeyPipeReader(hub.mock_dir) as pipe:
             if not os.path.exists(sock_path):

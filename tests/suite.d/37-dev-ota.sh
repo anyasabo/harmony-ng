@@ -23,7 +23,7 @@ build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -DOTA_EXTRA_PUBKEY="$(cat "$S
     "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && \
     HARMONY_MOCK_DIR="/tmp/harmony_mock_devota" LD_PRELOAD="$BUILD_DIR/libmock_hardware.so" "$BUILD_DIR/test_rf_ota_dev"
 # The update API on development channels: refused while authentication is off, the channel route
-# and the update_channel action, the build list checked field by field, the offer rule (ports 9150-9153)
+# and the update_channel action, the build list checked field by field, the offer rule
 python3 "$SCRIPT_DIR/test_update_dev_api.py"
 # .github/workflows/dev-ota.yml keeps its security model (read as YAML: PyYAML, which the firmware
 # suite's CI job installs)

@@ -19,8 +19,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 8977
-
 
 def config_dir(with_poweroff_entry):
     d = tempfile.mkdtemp(prefix="poweroff_act_")
@@ -56,7 +54,7 @@ def wait_state(hub, activity, timeout=10.0):
 def run(with_entry):
     cfg = config_dir(with_entry)
     try:
-        with HubHarness(port=PORT, config_dir=cfg) as hub:
+        with HubHarness(config_dir=cfg) as hub:
             start = preview(hub, "/api/activity", {"activity": "16", "dry_run": True})
             st, _ = hub.http_post("/api/activity", {"activity": "16"})
             ok = st == 200 and wait_state(hub, "16")

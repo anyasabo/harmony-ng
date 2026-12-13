@@ -17,8 +17,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 8976
-
 
 def config_dir():
     d = tempfile.mkdtemp(prefix="inv_ids_")
@@ -65,7 +63,7 @@ def main():
     cfg = config_dir()
     log_path = os.path.join(cfg, "hub.log")
     try:
-        with HubHarness(port=PORT, config_dir=cfg, log_path=log_path) as hub:
+        with HubHarness(config_dir=cfg, log_path=log_path) as hub:
             s = steps(hub, "/api/activity", {"activity": "15", "dry_run": True})
             check("Power on Imported TV" in s, "device d_1731500000: the start powers it on", str(s))
             s = steps(hub, "/api/activity", {"activity": "movie", "dry_run": True})

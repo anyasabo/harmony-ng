@@ -19,7 +19,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, PLUGIN_RUN_DIR
 
-PORT = 8947
 failed = 0
 STATUS = os.path.join(PLUGIN_RUN_DIR, "listener.status")
 
@@ -95,7 +94,7 @@ def write_status(obj):
 
 def main():
     print("[-] Plugin pairing without a host (listen)...")
-    with HubHarness(port=PORT) as hub:
+    with HubHarness() as hub:
         install(hub, "listener", {
             "id": "listener", "version": "1.0.0", "entrypoint": "bin/drv",
             "pairing": {"supported": True, "type": "listen", "requires_host": False, "timeout_s": 20},

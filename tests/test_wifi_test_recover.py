@@ -38,8 +38,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import BUILD_DIR, MOCK_LIB, HubHarness, build_hub_daemon_test, build_mock_lib  # noqa: E402
 from test_usb_wifi import FAKE_SUPPLICANT, FAKE_WPA_CLI, OLD_CONF  # noqa: E402
 
-PORT = 9175
-ASAN_PORT = 9176
 ASAN_BIN = os.path.join(BUILD_DIR, "hub_daemon_test_asan")
 TWO_NETS = ('ctrl_interface=/var/run/wpa_supplicant\nupdate_config=1\n\nnetwork={\n\tssid="NewNet"\n'
             '\tpsk="goodpassword"\n\tpriority=2\n}\n\nnetwork={\n\tssid="OldNet"\n\tpsk="oldpassword1"\n\tpriority=1\n}\n')
@@ -93,7 +91,7 @@ def main():
         dead.wait()
         (root / "tmp" / "harmony_wifi_test.lock").write_text(f"{dead.pid}\n")
         env = {"HARMONY_WIFI_ROOT": str(root), "HARMONY_WIFI_TEST_WAIT": "2"}
-        with HubHarness(port=PORT, env=env) as hub:
+        with HubHarness(env=env) as hub:
             check(conf.read_text() == OLD_CONF and ath0.read_text() == OLD_CONF,
                   "hub_daemon start puts the previous Wi-Fi files back", conf.read_text())
             check(not any("pretest" in p.name for p in etc.iterdir()), "copies and mark removed")
@@ -145,7 +143,7 @@ def main():
             conf.write_text(hexnets)
             ath0.write_text(hexnets)
             import urllib.request
-            raw = urllib.request.urlopen("http://127.0.0.1:%d/api/network-status" % PORT, timeout=5).read()
+            raw = urllib.request.urlopen("http://127.0.0.1:%d/api/network-status" % hub.port, timeout=5).read()
             try:
                 listed = json.loads(raw.decode("utf-8")).get("wifi_fallbacks")
             except (UnicodeDecodeError, ValueError) as e:
@@ -237,7 +235,7 @@ def main():
         env = {"HARMONY_WIFI_ROOT": str(root), "HARMONY_WIFI_TEST_WAIT": "2",
                "LD_PRELOAD": (asan + ":" if asan else "") + MOCK_LIB,
                "ASAN_OPTIONS": "detect_leaks=0:log_path=" + os.path.join(d, "asan")}
-        with HubHarness(port=ASAN_PORT, hub_bin=ASAN_BIN, env=env) as hub:
+        with HubHarness(hub_bin=ASAN_BIN, env=env) as hub:
             answers = [hub.http_post("/api/wifi-forget", body)[0]
                        for body in ({"ssid": "Nowhere"}, {"ssid": ""}, {}, {"ssid": "Nowhere"})]
             alive = hub.proc.poll() is None

@@ -31,7 +31,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 8975
 REQUESTS = []
 
 
@@ -141,7 +140,7 @@ def main():
     other = http_server()   # a server on 127.0.0.1 whose port the daemon is not told
     ports = ",".join(str(p) for p in (web.server_address[1], tcp.port, tls_port, tls_port + 1, 1))
     try:
-        with HubHarness(port=PORT, config_dir=cfg, log_path=log, env={"HARMONY_TEST_NET_LOOPBACK_PORTS": ports}) as hub:
+        with HubHarness(config_dir=cfg, log_path=log, env={"HARMONY_TEST_NET_LOOPBACK_PORTS": ports}) as hub:
             def dev_by_id(dev_id):
                 st, r = hub.http_get("/api/devices")
                 return next((d for d in r.get("devices", []) if d.get("id") == dev_id), None)

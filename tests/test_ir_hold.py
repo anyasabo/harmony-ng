@@ -54,7 +54,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 from ir_rx_signal import ir_rx_bitstream, nec_timings  # noqa: E402
 
-PORT = 8951
 DEADLINE_MS = 600        # HW_IR_HOLD_DEADLINE_MS
 MARGIN_MS = 45           # scheduling slack of the test host between two frames
 failed = 0
@@ -531,7 +530,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="irhold_", dir="/tmp" if os.path.isdir("/tmp") else None) as tmp:
         sock_path = os.path.join(tmp, "keys.sock")
         log_path = os.path.join(tmp, "daemon.log")
-        with HubHarness(port=PORT, log_path=log_path, args=["--key-socket", sock_path],
+        with HubHarness(log_path=log_path, args=["--key-socket", sock_path],
                         extra_config_files={"devices.json": devices()}) as hub:
             with open(os.path.join(hub.mock_dir, "i2s_tx_realtime"), "w") as f:
                 f.write("1")

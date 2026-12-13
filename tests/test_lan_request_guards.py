@@ -25,7 +25,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 8941
+PORT = None  # the port of the test daemon that runs now, set by each test from HubHarness.port
 HOST = "127.0.0.2"
 failed = 0
 
@@ -67,8 +67,8 @@ def raw(data, rst=False, timeout=3.0):
     return out
 
 
-def req(method, path, body=None, headers=None, host="127.0.0.2:%d" % PORT):
-    h = {"Host": host}
+def req(method, path, body=None, headers=None, host=None):
+    h = {"Host": host or "127.0.0.2:%d" % PORT}
     data = b""
     if body is not None:
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
@@ -92,8 +92,10 @@ def users(hub):
 
 
 def test_reset_bypass():
+    global PORT
     print("[-] reset connection is not loopback admin (auth on)")
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS}) as hub:
+        PORT = hub.port
         st = status(raw(req("POST", "/api/users", {"username": "ctl", "password": "pw", "role": "admin"})))
         check(st == 401, "control: unauthenticated POST /api/users is refused", str(st))
         for i in range(40):
@@ -104,12 +106,14 @@ def test_reset_bypass():
 
 
 def test_shell_routes():
+    global PORT
     print("[-] proxy-fetch and bt/reconnect run no shell syntax")
     tmp = tempfile.mkdtemp(prefix="hng_guard_")
     m1 = os.path.join(tmp, "m1")
     m2 = os.path.join(tmp, "m2")
     m3 = os.path.join(tmp, "m3")
-    with HubHarness(port=PORT, host=HOST) as hub:  # auth off: every LAN client is admin
+    with HubHarness(host=HOST) as hub:  # auth off: every LAN client is admin
+        PORT = hub.port
         q = "url=http://x/%%27;touch+%s;%%27" % m1
         st = status(raw(req("GET", "/api/custom-icons/proxy-fetch?" + q)))
         check(st in (400, 502), "proxy-fetch with quote and blanks answered %s" % st)
@@ -132,9 +136,11 @@ def test_shell_routes():
 
 
 def test_cross_site():
+    global PORT
     print("[-] requests from other web sites are refused")
-    own = "127.0.0.2:%d" % PORT
-    with HubHarness(port=PORT, host=HOST) as hub:
+    with HubHarness(host=HOST) as hub:
+        PORT = hub.port
+        own = "127.0.0.2:%d" % hub.port
         cases = [
             ({}, 200, "no Origin (HA integration, curl)"),
             ({"Origin": "http://" + own}, 200, "Origin = the Hub itself (web UI)"),

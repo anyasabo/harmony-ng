@@ -22,8 +22,6 @@ import unittest
 
 REPO_DIR = pathlib.Path(__file__).resolve().parent.parent
 SCRIPT = REPO_DIR / "payload" / "scripts" / "hub_user.sh"
-# hub_daemon_test for the tokens it writes itself (test_app_token.py uses 9300)
-DAEMON_PORT = 9302
 
 
 def token(tid: str, owner: str | None, name: str = "Android app (Pixel 7, 2026-11-15)") -> dict:
@@ -133,7 +131,7 @@ class HubUserTokens(unittest.TestCase):
         sys.path.insert(0, str(REPO_DIR / "tests"))
         from hub_harness import HubHarness  # noqa: E402
         made: dict[str, list[str]] = {}
-        with HubHarness(port=DAEMON_PORT, host="127.0.0.2", extra_config_files={"users.json": users}) as hub:
+        with HubHarness(host="127.0.0.2", extra_config_files={"users.json": users}) as hub:
             for account, pw, owner_names in (("alex", "alexpass", names),
                                              ("guest", "guestpass", ['"owner": "alex"', 'x", "owner": "alex']),
                                              ("carol", "carolpass", ['"owner": "guest"', "plain"])):

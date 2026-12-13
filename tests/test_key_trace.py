@@ -28,7 +28,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 from key_pipe_reader import KeyPipeReader  # noqa: E402
 
-PORT = 8948
 BOX = "00:11:22:33:44:07"
 failed = 0
 
@@ -80,7 +79,7 @@ def ts_of(cmd):
 def run(tmp, debug):
     sock_path = os.path.join(tmp, "keys%d.sock" % debug)
     extra = {"debug_logging.conf": ""} if debug else {}
-    with HubHarness(port=PORT, args=["--key-socket", sock_path], extra_data_files=extra,
+    with HubHarness(args=["--key-socket", sock_path], extra_data_files=extra,
                     extra_config_files={"devices.json": devices_with_bt()}) as hub, \
             KeyPipeReader(hub.mock_dir) as pipe:
         if not os.path.exists(sock_path):

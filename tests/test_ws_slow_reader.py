@@ -17,7 +17,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 8903
 failed = 0
 
 
@@ -67,11 +66,11 @@ def slow_client(port):
 
 def main():
     print("[-] WebSocket writes do not block on a slow reader")
-    with HubHarness(port=PORT) as hub:
+    with HubHarness() as hub:
         other = hub.ws()
         other.recv_json(3)  # snapshot
 
-        slow = slow_client(PORT)
+        slow = slow_client(hub.port)
         req = masked_text(json.dumps({"action": "get_snapshot", "msgId": 1}).encode())
         slow.sendall(req * 300)  # about 300 snapshot replies the client will not read in time
 
@@ -81,7 +80,7 @@ def main():
         next_read = t0 + 1.5
         msg_id = 100
         while time.time() - t0 < 14:
-            h = health_time(PORT)
+            h = health_time(hub.port)
             health.append(h if h is not None else 99.0)
             msg_id += 1
             ts = time.time()

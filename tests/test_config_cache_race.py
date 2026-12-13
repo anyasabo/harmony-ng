@@ -25,7 +25,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import BUILD_DIR, MOCK_LIB, HubHarness, build_hub_daemon_test, build_mock_lib  # noqa: E402
 
-PORT = 8941
 RUN_S = 4.0
 ASAN_BIN = os.path.join(BUILD_DIR, "hub_daemon_test_asan")
 failed = 0
@@ -115,7 +114,7 @@ def main():
         count("sync")
         time.sleep(0.05)
 
-    with HubHarness(port=PORT, hub_bin=ASAN_BIN, env=env) as hub:
+    with HubHarness(hub_bin=ASAN_BIN, env=env) as hub:
         stop = threading.Event()
         errors = []
         fns = [save_cmd, save_cmd, batch, device_save, activity_save, reads, reads, keys, keys, sync]

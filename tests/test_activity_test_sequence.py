@@ -16,8 +16,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 8972
-
 
 def main():
     failures = []
@@ -27,7 +25,7 @@ def main():
         if not cond:
             failures.append(name)
 
-    with HubHarness(port=PORT) as hub:
+    with HubHarness() as hub:
         steps = [{"type": "Delay", "delay": 1} for _ in range(64)]
         st, r = hub.http_post("/api/activity-test-sequence", {"steps": steps}, timeout=10)
         check(st == 200 and isinstance(r, dict) and r.get("executed") == 64, "64 steps: 200, all executed", "%s %s" % (st, r))

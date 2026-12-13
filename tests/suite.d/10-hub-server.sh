@@ -1,5 +1,5 @@
 # hub_daemon HTTP server, routes, ids, config sanitizer and thread safety (sourced by
-# tests/run_mock_suite.sh). Daemon tests use ports 9100-9119 and their own mock roots.
+# tests/run_mock_suite.sh). Daemon tests use ports the kernel chooses and their own mock roots.
 
 echo "[-] Hub server: HTTP replies and request parsing..."
 python3 "$SCRIPT_DIR/test_http_server_replies.py"

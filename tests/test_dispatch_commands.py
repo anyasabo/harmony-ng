@@ -19,7 +19,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 9129
 STREAMER = "00:11:22:33:44:55"  # placeholder address
 OTHER_POWERON = "F9470P0123S0456P0123S0789P0123S9999"  # device 5's code: must never go to device 1
 
@@ -131,7 +130,7 @@ def main():
     cfg, acts = config_dir()
     log_path = os.path.join(cfg, "hub.log")
     try:
-        with HubHarness(port=PORT, config_dir=cfg, log_path=log_path) as hub:
+        with HubHarness(config_dir=cfg, log_path=log_path) as hub:
             ws = hub.ws()
             print("[-] device matching and Bluetooth link commands")
             mark = log_len(log_path)

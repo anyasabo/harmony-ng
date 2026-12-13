@@ -47,7 +47,7 @@ import threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 9300
+PORT = None  # the port of the test daemon that runs now, set by each test from HubHarness.port
 HOST = "127.0.0.2"
 failed = 0
 
@@ -132,7 +132,9 @@ def make_token(headers, name="Android app", role="admin"):
 
 
 def main():
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS}) as hub:
+    global PORT
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS}) as hub:
+        PORT = hub.port
         adm = login("admin", "secret123")
         check(adm is not None, "admin logs in")
         A = bearer(adm)
@@ -389,7 +391,8 @@ def main():
         check(st == 200 and st2 == 401, "20 the old token does not come back with the new account", "%s %s" % (st, st2))
 
     print("[-] 22  who a token acts for")
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS}) as hub:
+        PORT = hub.port
         A = bearer(login("admin", "secret123"))
         st, ra = make_token(A, name="Android app (admin phone)")
         st, rh = make_token(A, name="Home Assistant", role="user")
@@ -445,7 +448,8 @@ def main():
                             "owner": "carol", "created_at": 1, "last_used_at": 0},
                            {"id": "tok_keep", "name": "script", "token_hash": "3" * 64, "role": "admin",
                             "owner": "admin", "created_at": 1, "last_used_at": 0}]}
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": on1, "tokens.json": leftover}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": on1, "tokens.json": leftover}) as hub:
+        PORT = hub.port
         tokf = os.path.join(hub.data_dir, "config", "tokens.json")
         A = basic("admin", "secret123")
         sha = lambda u, p: hashlib.sha256(("%s:Harmony Hub:%s" % (u, p)).encode()).hexdigest()
@@ -460,7 +464,8 @@ def main():
 
     print("[-] 15  switch on with an unreadable token file")
     off = {"auth_enabled": False, "users": [{"username": "admin", "password": "secret123", "role": "admin"}]}
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": off}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": off}) as hub:
+        PORT = hub.port
         tokf = os.path.join(hub.data_dir, "config", "tokens.json")
         cut = b'{"tokens": [{"id": "tok_1", "name": "Old'
         with open(tokf, "wb") as f:
@@ -476,7 +481,8 @@ def main():
     print("[-] 21  the token list at a switch")
     on = {"auth_enabled": True, "users": [{"username": "admin", "password": "secret123", "role": "admin"},
                                           {"username": "guest", "password": "guestpass", "role": "user"}]}
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": on}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": on}) as hub:
+        PORT = hub.port
         tokf = os.path.join(hub.data_dir, "config", "tokens.json")
         A = bearer(login("admin", "secret123"))
         st, r = make_token(basic("guest", "guestpass"), name="Android app (Pixel 7, 2026-11-15)")

@@ -11,7 +11,7 @@ made or changed one.
 - no list for a request that does not turn authentication on
 - nothing is blocked: listed accounts and tokens keep working; no route marks or keeps anything
   (POST /api/auth/confirm does not exist), a "confirmed" field in an older file is ignored
-Clients bind to 127.0.0.2 (not trusted as loopback). Port 9201, private mock roots.
+Clients bind to 127.0.0.2 (not trusted as loopback). Private mock roots.
 """
 
 import base64
@@ -22,7 +22,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 9201
 HOST = "127.0.0.2"
 failures = []
 
@@ -61,7 +60,7 @@ def run_users_route():
     # ghost exists before its token: creating an account removes tokens left by a deleted account
     # of the same name, so the token's owner must already be there
     ghost = {"auth_enabled": False, "users": [{"username": "ghost", "password": "pw-ghost", "role": "admin"}]}
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"tokens.json": TOKENS, "users.json": ghost}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"tokens.json": TOKENS, "users.json": ghost}) as hub:
         st, r = hub.http_post("/api/users", {"username": "ghost", "password": "pw-ghost", "role": "admin"})
         check(st == 200 and "to_check" not in r, "account made while off, no list", "%s %s" % (st, r))
         st, r = hub.http_post("/api/users", {"username": "spy", "password": "pw-spy", "role": "user"})
@@ -100,7 +99,7 @@ def run_users_route():
 
 def run_system_action():
     print("[-] POST /api/system-action auth (legacy web UI)")
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"tokens.json": TOKENS}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"tokens.json": TOKENS}) as hub:
         st, r = hub.http_post("/api/system-action", {"action": "auth", "authUsername": "boss", "authPassword": "pw-boss",
                                                      "authEnabled": 0})
         check(st == 200 and "to_check" not in r, "admin set while staying off: no list", "%s %s" % (st, r))
@@ -113,7 +112,7 @@ def run_system_action():
 
 def run_import():
     print("[-] an import that turns authentication on")
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"tokens.json": TOKENS}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"tokens.json": TOKENS}) as hub:
         payload = {"auth_enabled": True, "users": [
             {"username": "a1", "ha1": ha1("a1", "pw"), "role": "admin", "confirmed": True},
             {"username": "u1", "ha1": ha1("u1", "pw"), "role": "user"}]}
@@ -129,7 +128,7 @@ def run_import():
         check(toks_owner_missing(tc) == ["tok_ghost001"], "a token whose account is gone is marked owner_missing", str(tc))
 
     print("[-] the new web UI's restore: target all (the whole backup) turns authentication on")
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"tokens.json": TOKENS}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"tokens.json": TOKENS}) as hub:
         bundle = {"users": {"auth_enabled": True, "users": [{"username": "b1", "ha1": ha1("b1", "pw"), "role": "admin"}]}}
         for target in ("all", "bundle"):
             st, r = hub.http_post("/import", {"target": target, "payload": bundle},

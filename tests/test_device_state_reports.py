@@ -34,9 +34,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 from mock_mqtt import MockBroker, MockClient  # noqa: E402
 
-PORT = 9430
-PORT_AUTH = 9431
-PORT_MQTT = 9432
 BASE = "harmony/hub"
 GAP_S = 0.3
 ENV = {"HARMONY_TEST_REPORT_GAP_MS": "300", "HARMONY_TEST_REPORT_STALE_MS": "1500"}
@@ -100,7 +97,7 @@ def wait_entry(hub, dev, pred, timeout):
 
 def test_rest_and_ws():
     print("[-] POST /api/device-state and the WebSocket action")
-    with HubHarness(port=PORT, env=ENV, extra_config_files={"devices.json": DEVICES}) as hub:
+    with HubHarness(env=ENV, extra_config_files={"devices.json": DEVICES}) as hub:
         st, s = hub.http_get("/api/status")
         check("device_state_reports" in (s or {}).get("capabilities", []), "capability device_state_reports in GET /api/status")
         ws = hub.ws()
@@ -269,7 +266,7 @@ def test_user_role():
     users = {"auth_enabled": True, "users": [
         {"username": "admin", "password": "secret123", "role": "admin"},
         {"username": "guest", "password": "guestpass", "role": "user"}]}
-    with HubHarness(port=PORT_AUTH, host="127.0.0.2", env=ENV,
+    with HubHarness(host="127.0.0.2", env=ENV,
                     extra_config_files={"users.json": users, "devices.json": DEVICES}) as hub:
         tokens = {}
         for u, p in (("guest", "guestpass"), ("admin", "secret123")):
@@ -311,7 +308,7 @@ def test_mqtt():
     cmd_retained.update({"action": "device_state", "id": "r1"})
     broker.retained[BASE + "/cmd"] = json.dumps(cmd_retained).encode()
     try:
-        with HubHarness(port=PORT_MQTT, env=env, log_path=log, extra_data_files={"mqtt.json": mqtt_cfg},
+        with HubHarness(env=env, log_path=log, extra_data_files={"mqtt.json": mqtt_cfg},
                         extra_config_files={"devices.json": DEVICES}) as hub:
             # the command topics are subscribed before the Hub says online; the retained list follows
             deadline = time.time() + 10

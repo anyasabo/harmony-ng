@@ -22,7 +22,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 9266
 failed = 0
 
 
@@ -77,7 +76,7 @@ def triggered(text):
 def main():
     log_path = tempfile.mktemp(prefix="bt_trigger_", suffix=".log")
     try:
-        with HubHarness(port=PORT, log_path=log_path,
+        with HubHarness(log_path=log_path,
                         # the trigger lines are developer-level lines (payload/source/hub_log.h)
                         extra_config_files={"devices.json": devices_config(), "log_level": "2\n"}) as hub:
             log = Log(log_path)

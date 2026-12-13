@@ -14,10 +14,11 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
+from lan_guard import udp_ports_of  # noqa: E402
 
-PORT = 8994
-LEGACY_PORT = 18089
-SSDP_PORT = 11900
+# the ports of the test daemon that runs now (HubHarness.legacy_port and ssdp_port)
+LEGACY_PORT = None
+SSDP_PORT = None
 URN = "urn:myharmony-com:device:harmony:1"
 failed = 0
 
@@ -104,9 +105,11 @@ def http_get(path):
 
 
 def main():
-    args = ["--legacy-port", str(LEGACY_PORT), "--ssdp-port", str(SSDP_PORT)]
-    print("[-] 6.6 M-SEARCH on port %d" % SSDP_PORT)
-    with HubHarness(port=PORT, args=args, extra_config_files={"settings.json": settings(True)}) as hub:
+    global LEGACY_PORT, SSDP_PORT
+    args = ["--legacy-port", "0", "--ssdp-port", "0"]
+    with HubHarness(args=args, extra_config_files={"settings.json": settings(True)}) as hub:
+        LEGACY_PORT, SSDP_PORT = hub.legacy_port, hub.ssdp_port
+        print("[-] 6.6 M-SEARCH on port %d" % SSDP_PORT)
         time.sleep(0.5)
         reply = msearch(URN)
         check(reply.startswith("HTTP/1.1 200 OK"), "reply to the harmony URN", reply[:60])
@@ -152,9 +155,11 @@ def main():
         check(msearch(URN).startswith("HTTP/1.1 200 OK"), "answers again")
 
     print("[-] legacy_enabled off at start: no SSDP socket")
-    with HubHarness(port=PORT, args=args, extra_config_files={"settings.json": settings(False)}) as hub:
+    with HubHarness(args=args, extra_config_files={"settings.json": settings(False)}) as hub:
         time.sleep(0.5)
-        check(msearch(URN, 1.0) == "", "no reply with the setting off")
+        check("ssdp" not in hub.ports(), "no SSDP port in the port file with the setting off", str(hub.ports()))
+        # the port file comes from the daemon itself: /proc shows the sockets it really has
+        check(not udp_ports_of(hub.proc.pid), "no UDP socket with the setting off", str(udp_ports_of(hub.proc.pid)))
 
     print("\n%s" % ("ALL SSDP CHECKS PASSED" if failed == 0 else "%d SSDP CHECK(S) FAILED" % failed))
     return 1 if failed else 0

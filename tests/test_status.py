@@ -12,7 +12,6 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 8996
 UNIT_ID = "20140101120000-000001"
 # Flags of milestone 1 (spec 2.2)
 M1_CAPABILITIES = ["events", "snapshot", "ws_auth", "ws_keepalive", "ir_raw", "rf_wake"]
@@ -49,7 +48,7 @@ def main():
         mfg_path = f.name
     try:
         print("[-] 3.6 identity, version and capabilities in GET /api/status")
-        with HubHarness(port=PORT, args=["--mfg-file", mfg_path]) as hub:
+        with HubHarness(args=["--mfg-file", mfg_path]) as hub:
             st, s = hub.http_get("/api/status")
             check(st == 200 and s.get("ok") is True, "GET /api/status", "%s %s" % (st, s))
             check(s.get("hub_id") == UNIT_ID, "hub_id is the unit id of the mfg blob", str(s.get("hub_id")))
@@ -63,7 +62,7 @@ def main():
                   str((s.get("legacy_enabled"), s.get("mdns_enabled"))))
             check(isinstance(s.get("firmware"), str) and s["firmware"] and "hub_name" in s and "uptime_sec" in s, "existing fields kept", str(s))
         print("[-] 3.6 fallback without a readable mfg partition")
-        with HubHarness(port=PORT, args=["--mfg-file", "/nonexistent/mfg.bin"]) as hub:
+        with HubHarness(args=["--mfg-file", "/nonexistent/mfg.bin"]) as hub:
             st, s = hub.http_get("/api/status")
             hid = s.get("hub_id") if isinstance(s, dict) else None
             check(st == 200 and isinstance(hid, str) and hid and hid != UNIT_ID, "hub_id falls back (MAC or unknown)", str(hid))

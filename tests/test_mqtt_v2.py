@@ -21,7 +21,6 @@ from ir_rx_signal import ir_rx_bitstream, nec_timings  # noqa: E402
 import bt_status_seed  # noqa: E402
 from mock_mqtt import MockBroker, MockClient  # noqa: E402
 
-PORT = 8989
 BASE = "harmony/hub"
 UNIT_ID = "20140101120000-000001"
 # "harmony_hub_" and the last 11 letters or digits of the unit id (mqtt_client_id_for_hub)
@@ -74,7 +73,7 @@ def main():
                 "slot1RemoteEvents": True, "haDiscovery": True}
     try:
         print("[-] 5.1/5.2 retained topics after connect, old topics cleared")
-        with HubHarness(port=PORT, args=["--mfg-file", mfg_path], env={"HARMONY_MQTT_LIVE": "1"},
+        with HubHarness(args=["--mfg-file", mfg_path], env={"HARMONY_MQTT_LIVE": "1"},
                         extra_data_files={"mqtt.json": mqtt_cfg}) as hub:
             sub = MockClient("127.0.0.1", broker.port, "observer")
             sub.subscribe(BASE + "/#")
@@ -96,7 +95,7 @@ def main():
             check(st == 200 and def_cid == DEFAULT_CLIENT_ID,
                   "mqtt-status offers the client id derived from this Hub's unit id (%s)" % DEFAULT_CLIENT_ID,
                   "HTTP %s %r" % (st, def_cid))
-            ws = WsClient("127.0.0.1", PORT)
+            ws = WsClient("127.0.0.1", hub.port)
             snap = ws.recv_json(timeout=5)
             mst = (snap or {}).get("mqtt_status") or {}
             check(mst.get("type") == "mqtt_status" and mst.get("connected") is True and mst.get("enabled") is True
@@ -460,7 +459,7 @@ def main():
             fast.subscribe(BASE + "/status")
             fast.subscribe(BASE + "/cmd/response")
             time.sleep(0.3)
-            with HubHarness(port=PORT, args=["--mfg-file", mfg_path], env={"HARMONY_MQTT_LIVE": "1"},
+            with HubHarness(args=["--mfg-file", mfg_path], env={"HARMONY_MQTT_LIVE": "1"},
                             extra_data_files={"mqtt.json": cfg2}) as hub2:
                 for n in range(1, 4):
                     if n > 1:
@@ -500,7 +499,7 @@ def main():
 
         try:
             cfg3 = dict(mqtt_cfg, port=broker3.port, haDiscovery=False)
-            with HubHarness(port=PORT, args=["--mfg-file", mfg_path], env={"HARMONY_MQTT_LIVE": "1"},
+            with HubHarness(args=["--mfg-file", mfg_path], env={"HARMONY_MQTT_LIVE": "1"},
                             extra_data_files={"mqtt.json": cfg3}, log_path=log_path):
                 deadline = time.time() + 10
                 while time.time() < deadline and not broker3.connects:
@@ -563,7 +562,7 @@ def main():
 
         try:
             cfg4 = dict(mqtt_cfg, port=broker4.port, haDiscovery=False)
-            with HubHarness(port=PORT, args=["--mfg-file", mfg_path],
+            with HubHarness(args=["--mfg-file", mfg_path],
                             env={"HARMONY_MQTT_LIVE": "1", "HARMONY_TEST_MQTT_SHORT_SESSION_MS": "2000"},
                             extra_data_files={"mqtt.json": cfg4}, log_path=log_path) as hub4:
                 up = "Connected to MQTT broker"

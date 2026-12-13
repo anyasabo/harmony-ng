@@ -19,7 +19,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, WsClient  # noqa: E402
 from mock_mqtt import MockBroker, MockClient  # noqa: E402
 
-PORT = 8982
 BASE = "harmony/hub"
 failed = 0
 
@@ -63,7 +62,7 @@ def main():
     mqtt_cfg = {"enabled": True, "host": "127.0.0.1", "port": broker.port, "baseTopic": BASE, "clientId": "harmony-test",
                 "haDiscovery": False}
     try:
-        with HubHarness(port=PORT, env={"HARMONY_MQTT_LIVE": "1", "HARMONY_TEST_UPDATE_CHECK_MS": "1500"},
+        with HubHarness(env={"HARMONY_MQTT_LIVE": "1", "HARMONY_TEST_UPDATE_CHECK_MS": "1500"},
                         extra_data_files={"mqtt.json": mqtt_cfg}) as hub:
             deadline = time.time() + 10
             while time.time() < deadline and (BASE + "/status") not in broker.retained:
@@ -87,7 +86,7 @@ def main():
                   "the check's message: another major version, release bundle only", str(r)[:200])
 
             print("[-] a slow update_check does not block the main loop")
-            ws = WsClient("127.0.0.1", PORT)
+            ws = WsClient("127.0.0.1", hub.port)
             ws.recv_json(timeout=5)  # snapshot
             t0 = time.time()
             ws.send_json({"action": "update_check", "msgId": 41})

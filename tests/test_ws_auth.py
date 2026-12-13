@@ -12,7 +12,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, WsClient, WsHandshakeError, _http  # noqa: E402
 
-PORT = 8995
 USERS = {
     "auth_enabled": True,
     "users": [
@@ -43,7 +42,7 @@ def try_upgrade(host, port, path="/ws", headers=None):
 
 def main():
     print("[-] 3.8 WebSocket upgrade with auth enabled (client 127.0.0.2)")
-    with HubHarness(port=PORT, host="127.0.0.2", extra_config_files={"users.json": USERS}) as hub:
+    with HubHarness(host="127.0.0.2", extra_config_files={"users.json": USERS}) as hub:
         st, s = hub.http_get("/api/status")
         check(st == 401, "REST without credentials is 401 from 127.0.0.2 (%s)" % st)
         st, login = hub.http_post("/api/auth/token", {"username": "admin", "password": "secret123"})
@@ -58,12 +57,12 @@ def main():
         user_pat = upat.get("token") if isinstance(upat, dict) else None
         check(st in (200, 201) and user_pat, "user-role PAT created", "%s %s" % (st, upat))
 
-        status, c = try_upgrade("127.0.0.2", PORT)
+        status, c = try_upgrade("127.0.0.2", hub.port)
         check(status == 401 and c is None, "upgrade without a token: 401 (%s)" % status)
-        status, c = try_upgrade("127.0.0.2", PORT, "/ws?token=pat_not_a_real_token")
+        status, c = try_upgrade("127.0.0.2", hub.port, "/ws?token=pat_not_a_real_token")
         check(status == 401, "upgrade with an unknown token: 401 (%s)" % status)
 
-        status, c = try_upgrade("127.0.0.2", PORT, "/ws?token=%s" % pat_token)
+        status, c = try_upgrade("127.0.0.2", hub.port, "/ws?token=%s" % pat_token)
         check(status == 101 and c is not None, "PAT in the query string: 101 (%s)" % status)
         if c:
             c.send_json({"action": "ping", "msgId": 1})
@@ -71,18 +70,18 @@ def main():
             check(msg is not None and msg.get("msgId") == 1, "client works after the upgrade", str(msg))
             c.close()
 
-        status, c = try_upgrade("127.0.0.2", PORT, "/ws", headers={"Authorization": "Bearer %s" % pat_token})
+        status, c = try_upgrade("127.0.0.2", hub.port, "/ws", headers={"Authorization": "Bearer %s" % pat_token})
         check(status == 101, "PAT in the Authorization header: 101 (%s)" % status)
         if c:
             c.close()
 
-        status, c = try_upgrade("127.0.0.2", PORT, "/ws?token=%s" % session)
+        status, c = try_upgrade("127.0.0.2", hub.port, "/ws?token=%s" % session)
         check(status == 101, "session token in the query string: 101 (%s)" % status)
         if c:
             c.close()
 
         # user role: connects, ping and get_state allowed, command actions follow the REST table
-        status, c = try_upgrade("127.0.0.2", PORT, "/ws?token=%s" % user_pat)
+        status, c = try_upgrade("127.0.0.2", hub.port, "/ws?token=%s" % user_pat)
         check(status == 101, "user-role PAT: 101 (%s)" % status)
         if c:
             c.send_json({"action": "get_state", "msgId": 2})
@@ -96,18 +95,18 @@ def main():
         # revoked PAT
         st, r = _http(hub.host, hub.port, "DELETE", "/api/auth/tokens?id=%s" % pat_id, None, bearer, 3.0)
         check(st == 200, "PAT revoked (%s)" % st, str(r))
-        status, c = try_upgrade("127.0.0.2", PORT, "/ws?token=%s" % pat_token)
+        status, c = try_upgrade("127.0.0.2", hub.port, "/ws?token=%s" % pat_token)
         check(status == 401, "revoked PAT: 401 (%s)" % status)
 
         # loopback proper stays trusted (hub_rf, hub_btstack)
-        status, c = try_upgrade("127.0.0.1", PORT)
+        status, c = try_upgrade("127.0.0.1", hub.port)
         check(status == 101, "127.0.0.1 without a token: 101 (%s)" % status)
         if c:
             c.close()
 
     print("[-] 3.8 auth disabled: unchanged")
-    with HubHarness(port=PORT, host="127.0.0.2") as hub:
-        status, c = try_upgrade("127.0.0.2", PORT)
+    with HubHarness(host="127.0.0.2") as hub:
+        status, c = try_upgrade("127.0.0.2", hub.port)
         check(status == 101, "upgrade without a token when auth is off: 101 (%s)" % status)
         if c:
             c.close()

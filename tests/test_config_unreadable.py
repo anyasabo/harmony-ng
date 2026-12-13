@@ -15,7 +15,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 8978
 CUT_DEVICES = '{"devices": [{"id": "1", "name": "Living Room TV", "commands": [{"name": "PowerOn", "keyCo'
 
 
@@ -27,7 +26,7 @@ def main():
         if not cond:
             failures.append(name)
 
-    with HubHarness(port=PORT, extra_config_files={"devices.json": CUT_DEVICES}) as hub:
+    with HubHarness(extra_config_files={"devices.json": CUT_DEVICES}) as hub:
         cfg = os.path.join(hub.data_dir, "config")
         st, devs = hub.http_get("/api/devices")
         n = len(devs) if isinstance(devs, list) else len((devs or {}).get("devices", [])) if isinstance(devs, dict) else -1
@@ -41,7 +40,7 @@ def main():
         check(len(kept) == 1 and open(kept[0]).read() == CUT_DEVICES, "the kept copy survives the save")
         check(not glob.glob(os.path.join(cfg, "activities.json.corrupt-*")), "a readable activities.json is left alone")
 
-    with HubHarness(port=PORT, config_dir=os.path.join(os.path.dirname(os.path.abspath(__file__)), "no_such_dir")) as hub:
+    with HubHarness(config_dir=os.path.join(os.path.dirname(os.path.abspath(__file__)), "no_such_dir")) as hub:
         cfg = os.path.join(hub.data_dir, "config")
         check(not glob.glob(os.path.join(cfg, "*.corrupt-*")), "missing files (first start) leave nothing aside", str(os.listdir(cfg)))
 

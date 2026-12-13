@@ -19,7 +19,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 8983
 MIRROR = "/tmp/current_activity"
 TARGET = "/tmp/activity_target"
 STREAMER = "0A:0B:0C:0D:0E:01"  # test addresses, not a real device
@@ -97,7 +96,7 @@ def main():
     cfg = config_dir()
     log_path = os.path.join(cfg, "hub.log")
     try:
-        with HubHarness(port=PORT, config_dir=cfg, log_path=log_path) as hub:
+        with HubHarness(config_dir=cfg, log_path=log_path) as hub:
             st, _ = hub.http_post("/api/activity", {"activity": "12"})
             check(st == 200, "start activity 12")
             time.sleep(0.4)  # inside the 1.5 s delay step: still starting

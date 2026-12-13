@@ -21,8 +21,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, build_mock_lib  # noqa: E402
 
-PORT = 9143
-
 
 def main():
     failures = []
@@ -33,7 +31,7 @@ def main():
             failures.append(name)
 
     build_mock_lib()
-    with HubHarness(port=PORT) as hub:
+    with HubHarness() as hub:
         conf = os.path.join(hub.data_dir, "ethernet.conf")
 
         for path in ("/api/wifi-save", "/api/wifi-test"):

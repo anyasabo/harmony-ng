@@ -29,9 +29,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 9242
-PORT_AUTH = 9243
-PORT_GONE = 9245
 BOX = "00:11:22:33:44:01"  # test addresses, not real devices
 TV = "00:11:22:33:44:02"
 OLD = "00:11:22:33:44:03"
@@ -93,7 +90,7 @@ def main():
     log = tempfile.NamedTemporaryFile(prefix="bt_forget_log_", delete=False)
     log.close()
     try:
-        with HubHarness(port=PORT, config_dir=cfg, log_path=log.name,
+        with HubHarness(config_dir=cfg, log_path=log.name,
                         extra_data_files={"bthid_host_target": "bdaddr=%s\n" % BOX}) as hub:
             host_file = os.path.join(hub.data_dir, "bthid_host_target")
             print("[-] addresses")
@@ -146,7 +143,7 @@ def main():
                 check(st == 200 and r.get("ok") is True and device_addrs(hub).get("3") == BOX, "a known device: 200, linked", "%s %s" % (st, r))
 
                 print("[-] hub_btstack does not take the command")
-                with HubHarness(port=PORT_GONE, config_dir=cfg, env={"HARMONY_TEST_BTSTACK_GONE": "1"}) as ghub:
+                with HubHarness(config_dir=cfg, env={"HARMONY_TEST_BTSTACK_GONE": "1"}) as ghub:
                     st, r = ghub.http_post("/api/bt-forget-host", {"addr": BOX})
                     check(st == 500 and "try again" in str(r), "500, and the answer says to send it again", "%s %s" % (st, r))
                     st, r = ghub.http_post("/api/bt-forget-host", {"addr": BOX})
@@ -156,7 +153,7 @@ def main():
                 users = {"auth_enabled": True, "users": [
                     {"username": "admin", "password": "secret123", "role": "admin"},
                     {"username": "guest", "password": "guestpass", "role": "user"}]}
-                with HubHarness(port=PORT_AUTH, host="127.0.0.2", config_dir=cfg,
+                with HubHarness(host="127.0.0.2", config_dir=cfg,
                                 extra_config_files={"users.json": users}) as ahub:
                     def basic(u, p):
                         return {"Authorization": "Basic " + base64.b64encode(("%s:%s" % (u, p)).encode()).decode()}

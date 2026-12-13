@@ -57,7 +57,6 @@ def main():
         env = dict(os.environ)
         env["PATH"] = bindir + os.pathsep + env.get("PATH", "")
         env["REAL_GCC"] = real_gcc
-        env["TEST_PORT"] = "9264"
         res = subprocess.run(["bash", os.path.join(box, "tests", "run_tests.sh")], env=env,
                              capture_output=True, text=True, timeout=300)
         out = res.stdout + res.stderr

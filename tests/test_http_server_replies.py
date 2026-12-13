@@ -3,7 +3,7 @@
 HTTP server of hub_daemon (port 8089): replies reach slow clients whole, bodies that did not
 arrive whole are refused, request targets must start with '/', status lines and the fixed 403
 reply are right, and the static file cache notices a changed file. Runs hub_daemon_test on its
-own mock root (port 9100, clients bound to 127.0.0.2).
+own mock root (a port the kernel chose, clients bound to 127.0.0.2).
 
  1  a large reply reaches a client that starts reading after 3 s
  2  a body shorter than its Content-Length (sender stopped) is answered 400 and not used;
@@ -26,7 +26,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 9100
+PORT = None  # the port of the test daemon that runs now, set by each test from HubHarness.port
 HOST = "127.0.0.2"
 failed = 0
 
@@ -106,9 +106,11 @@ def login(user, pw):
 
 
 def test_slow_reader():
+    global PORT
     print("[-] 1  a large reply reaches a slow client whole")
     layout = json.dumps({"layouts": {"big": "x" * 470000}})
-    with HubHarness(port=PORT, host=HOST, extra_data_files={"web_remote_layouts.json": layout}):
+    with HubHarness(host=HOST, extra_data_files={"web_remote_layouts.json": layout}) as hub:
+        PORT = hub.port
         status, hdrs, body = request("GET", "/export/ui-remote-layout", rcvbuf=4096, wait_before_read=3.5)
         want = int(hdrs.get("content-length", "-1"))
         check(status.startswith("HTTP/1.1 200"), "export answered 200", status)
@@ -117,13 +119,15 @@ def test_slow_reader():
 
 
 def test_cut_body():
+    global PORT
     print("[-] 2  a body that did not arrive whole is refused")
-    with HubHarness(port=PORT, host=HOST) as hub:
+    with HubHarness(host=HOST) as hub:
+        PORT = hub.port
         before = hub.http_get("/api/settings")[1]
         s = connect()
         part = b'{"hub_name":"Cut"'
         s.sendall(("POST /api/settings HTTP/1.1\r\nHost: %s:%d\r\nContent-Type: application/json\r\n"
-                   "Content-Length: 200\r\n\r\n" % (HOST, PORT)).encode() + part)
+                   "Content-Length: 200\r\n\r\n" % (HOST, hub.port)).encode() + part)
         status, _, body = split_reply(read_all(s))
         check(status.startswith("HTTP/1.1 400"), "cut body answered 400", "%s %s" % (status, body[:80]))
         after = hub.http_get("/api/settings")[1]
@@ -138,16 +142,20 @@ def test_cut_body():
 
 
 def test_leading_slash():
+    global PORT
     print("[-] 3  request target without a leading slash")
-    with HubHarness(port=PORT, host=HOST, extra_root_files={"harmony/www.bak/x.txt": "SIBLING-DIR-CONTENT"}):
+    with HubHarness(host=HOST, extra_root_files={"harmony/www.bak/x.txt": "SIBLING-DIR-CONTENT"}) as hub:
+        PORT = hub.port
         status, _, body = request("GET", ".bak/x.txt")
         check(b"SIBLING" not in body, "file next to the web root not served", "%s %r" % (status, body[:40]))
         check(status.startswith("HTTP/1.1 400"), "answered 400", status)
 
 
 def test_reason_and_403():
+    global PORT
     print("[-] 5  403 body length, 4  429 reason phrase")
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS}):
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS}) as hub:
+        PORT = hub.port
         tok = login("guest", "guestpass")
         check(tok is not None, "operator login")
         status, hdrs, body = request("GET", "/api/users", headers={"Authorization": "Bearer %s" % tok})
@@ -170,9 +178,11 @@ def test_reason_and_403():
 
 
 def test_static_cache():
+    global PORT
     print("[-] 6  a changed web UI file is served in its new version")
     name = "hng_cache_probe_%d.js" % os.getpid()
-    with HubHarness(port=PORT, host=HOST, extra_data_files={}) as hub:
+    with HubHarness(host=HOST, extra_data_files={}) as hub:
+        PORT = hub.port
         www = os.path.join(hub.data_dir, "www")
         os.makedirs(www, exist_ok=True)
         path = os.path.join(www, name)
@@ -189,9 +199,11 @@ def test_static_cache():
 
 
 def test_index_change_drops_the_cache():
+    global PORT
     print("[-] 7  a changed index.html drops every cached web UI file")
     name = "hng_cache_bundle_%d.js" % os.getpid()
-    with HubHarness(port=PORT, host=HOST, extra_data_files={}) as hub:
+    with HubHarness(host=HOST, extra_data_files={}) as hub:
+        PORT = hub.port
         www = os.path.join(hub.data_dir, "www")
         os.makedirs(www, exist_ok=True)
         for gz in ("index.html.gz",):

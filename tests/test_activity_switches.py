@@ -19,7 +19,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 9273
 COUNT_FILE = "/tmp/activity_switches"
 
 
@@ -51,7 +50,7 @@ def main():
     log_dir = tempfile.mkdtemp(prefix="act_switches_")
     with open(COUNT_FILE, "w") as f:
         f.write("40\n")  # what an earlier daemon left
-    with HubHarness(port=PORT, log_path=os.path.join(log_dir, "hub1.log")) as hub:
+    with HubHarness(log_path=os.path.join(log_dir, "hub1.log")) as hub:
         print("[-] every switch adds one")
         check(count() == 40, "starting the daemon is no switch", str(count()))
         st, r = hub.http_post("/api/activity", {"activity": "10"})
@@ -66,7 +65,7 @@ def main():
         st, r = hub.http_post("/api/poweroff", {})
         check(st == 200 and wait_idle(hub, "-1"), "power off while off", "%s %s" % (st, r))
         check(count() == 42, "a power off while off: no switch", str(count()))
-    with HubHarness(port=PORT, log_path=os.path.join(log_dir, "hub2.log")) as hub:
+    with HubHarness(log_path=os.path.join(log_dir, "hub2.log")) as hub:
         print("[-] a restarted daemon goes on from the file")
         st, r = hub.http_post("/api/activity", {"activity": "10"})
         check(st == 200 and wait_idle(hub, "10"), "activity 10 started", "%s %s" % (st, r))

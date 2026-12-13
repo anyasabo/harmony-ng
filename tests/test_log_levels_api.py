@@ -11,7 +11,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness
 
-PORT = 8985
 failed = 0
 
 
@@ -28,7 +27,7 @@ def main():
     global failed
     print("[-] Testing Log Level API and Persistence")
 
-    with HubHarness(port=PORT) as h:
+    with HubHarness() as h:
         # 1. Default log level is 1 ("default")
         st, info = h.http_get("/api/system-info")
         check(st == 200, "GET /api/system-info status 200", f"got {st}")

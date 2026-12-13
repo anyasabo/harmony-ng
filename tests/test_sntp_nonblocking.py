@@ -16,7 +16,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, BUILD_DIR, MOCK_LIB, build_hub_daemon_test, build_mock_lib  # noqa: E402
 
-PORT = 8964
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 SHIM = os.path.join(BUILD_DIR, "sntp_silent_shim.so")
 failed = 0
@@ -49,7 +48,7 @@ def main():
     silent = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)  # receives the queries, never answers
     silent.bind(("127.0.0.1", 0))
     env = {"LD_PRELOAD": MOCK_LIB + ":" + SHIM, "SNTP_SHIM_PORT": str(silent.getsockname()[1])}
-    hub = HubHarness(port=PORT, env=env)
+    hub = HubHarness(env=env)
     t0 = time.time()
     try:
         hub.start()  # waits up to 5 s for the first /health

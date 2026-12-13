@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-mDNS responder (spec 4.1, 4.2) against hub_daemon_test started with --mdns-port 5354 (the test
+mDNS responder (spec 4.1, 4.2) against hub_daemon_test started with --mdns-port 0 (the test
 build answers and announces over loopback only, see test_no_lan_responders.py): PTR query
 over loopback gives PTR + SRV + TXT + A with the documented TXT keys, service enumeration, SRV/TXT
 and A queries, known-answer suppression, a hub_name change renames the instance, and
@@ -16,8 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 from mdns_client import query, encode_name, TYPE_A, TYPE_PTR, TYPE_TXT, TYPE_SRV, TYPE_ANY  # noqa: E402
 
-PORT = 8990
-MDNS_PORT = 5354
+MDNS_PORT = None  # the mDNS port of the test daemon that runs now (HubHarness.mdns_port)
 UNIT_ID = "20140101120000-000001"
 SERVICE = "_harmony-ng._tcp.local"
 failed = 0
@@ -62,13 +61,15 @@ def wait_running(hub):
 
 
 def main():
+    global MDNS_PORT
     import tempfile
     with tempfile.NamedTemporaryFile(prefix="mfg_", suffix=".bin", delete=False) as f:
         f.write(mfg_blob(UNIT_ID))
         mfg_path = f.name
     try:
-        print("[-] 4.1 responder on port %d" % MDNS_PORT)
-        with HubHarness(port=PORT, args=["--mfg-file", mfg_path, "--mdns-port", str(MDNS_PORT)]) as hub:
+        with HubHarness(args=["--mfg-file", mfg_path, "--mdns-port", "0"]) as hub:
+            MDNS_PORT = hub.mdns_port
+            print("[-] 4.1 responder on port %d" % MDNS_PORT)
             check(wait_running(hub), "responder answers after probing and announcing")
             replies = query("127.0.0.1", MDNS_PORT, [(SERVICE, TYPE_PTR, True)], qid=0x1234)
             check(len(replies) == 1, "one reply to the PTR query (%d)" % len(replies))

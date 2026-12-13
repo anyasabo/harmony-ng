@@ -19,7 +19,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, PLUGIN_RUN_DIR  # noqa: E402
 
-PORT = 8953
 PID = "namer"
 failures = []
 
@@ -85,7 +84,7 @@ class PluginSocket:
 def main():
     print("[-] Plugin datagrams carry the Hub's name...")
     log = os.path.join(os.environ.get("TMPDIR", "/tmp"), "test_plugin_hub_name_%d.log" % os.getpid())
-    with HubHarness(port=PORT, log_path=log) as hub:
+    with HubHarness(log_path=log) as hub:
         install(hub)
         sock = PluginSocket()
         st, res = hub.http_post("/ir/new-device", {

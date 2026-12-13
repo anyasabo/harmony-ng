@@ -14,7 +14,7 @@ A software update must not reboot the Hub in the middle of an activity switch (a
   0.3 s (HARMONY_TEST_HANDOFF_DELAY_MS) so the readers below land in it.
 - once the switch has completed, the update starts (200, status "applying"; the test build never
   runs the updater)
-The daemon runs with --dry-run on a private mock root (port 9200); the start sequence of the test
+The daemon runs with --dry-run on a private mock root; the start sequence of the test
 activity has a 2.5 s delay.
 """
 
@@ -29,7 +29,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 9200
 failures = []
 
 
@@ -130,7 +129,7 @@ def main():
     cfg = config_dir()
     log_path = os.path.join(cfg, "hub.log")
     try:
-        with HubHarness(port=PORT, config_dir=cfg, log_path=log_path,
+        with HubHarness(config_dir=cfg, log_path=log_path,
                         env={"HARMONY_TEST_HANDOFF_DELAY_MS": "300"}) as hub:
             print("[-] update while idle is allowed (baseline)")
             check(wait_idle(hub) is not None, "idle at start")

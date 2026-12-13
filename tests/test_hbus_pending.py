@@ -5,7 +5,7 @@ complete is forgotten. A request queued behind a running start and then replaced
 request (here a power off from the REST API) used to stay remembered, and the next time anyone
 started that activity its completion frame went to the client's fd, whoever held it by then.
 
-hub_daemon_test on port 9103, the shim on 9104, its own mock root.
+hub_daemon_test and the shim on ports the kernel chose, its own mock root.
 """
 
 import json
@@ -17,8 +17,6 @@ import uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, WsClient, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 9103
-LEGACY_PORT = 9104
 REMOTE_ID = 1234567
 failed = 0
 
@@ -62,10 +60,10 @@ def main():
         if a["id"] == "11":  # a start long enough to queue behind
             a.setdefault("startSequence", []).insert(0, {"type": "Delay", "delay": 1500})
     print("[-] a replaced runactivity request is forgotten")
-    with HubHarness(port=PORT, args=["--legacy-port", str(LEGACY_PORT), "--ssdp-port", "0"],
+    with HubHarness(args=["--legacy-port", "0"],
                     extra_config_files={"settings.json": settings, "activities.json": acts},
                     extra_root_files={"luaworks/provision/preferences": {"remoteId": REMOTE_ID}}) as hub:
-        ws = WsClient("127.0.0.1", LEGACY_PORT, path="/?domain=svcs.myharmony.com&hubId=%d" % REMOTE_ID, timeout=5.0)
+        ws = WsClient("127.0.0.1", hub.legacy_port, path="/?domain=svcs.myharmony.com&hubId=%d" % REMOTE_ID, timeout=5.0)
         frames(ws, 0.5)
         st, r = hub.http_post("/api/activity", {"activity": "11"})
         check(isinstance(r, dict) and r.get("state") == "starting", "activity 11 starting", str(r))

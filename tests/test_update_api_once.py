@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""POST /api/update-apply and /api/update-check on the test daemon (private mock root, port 9145).
+"""POST /api/update-apply and /api/update-check on the test daemon (private mock root).
 
 - a second update-apply while one runs gets 409 "busy", and so does one while the services restart
   after an update; a run older than 30 minutes on the uptime clock (since= of the state file) does
@@ -31,8 +31,6 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, build_mock_lib  # noqa: E402
-
-PORT = 9145
 
 
 def state_run(path):
@@ -77,7 +75,7 @@ def main():
 
     try:
         write(uptime, "1000.50 0.0\n")
-        with HubHarness(port=PORT, env=env) as hub:
+        with HubHarness(env=env) as hub:
             st, r = hub.http_get("/api/update-status")
             check(st == 200 and r.get("update_state") == "idle" and r.get("updating") is False,
                   "status before any update: idle", (st, r))
@@ -222,12 +220,12 @@ def main():
         # The daemon that starts is the restart: "restarting" ends even when the version installed
         # is not the one it runs (a deploy of an older build, a manifest above the binary)
         write(state, "state=restarting\nversion=99.0.0\n")
-        with HubHarness(port=PORT, env=env) as hub:
+        with HubHarness(env=env) as hub:
             st, r = hub.http_get("/api/update-status")
             check(r.get("update_state") == "idle" and r.get("updating") is False and not os.path.exists(state),
                   "a daemon start ends restarting", r)
         write(state, "state=failed\n")
-        with HubHarness(port=PORT, env=env) as hub:
+        with HubHarness(env=env) as hub:
             st, r = hub.http_get("/api/update-status")
             check(r.get("update_state") == "failed", "a daemon start keeps failed", r)
 
@@ -237,7 +235,7 @@ def main():
         for source, how in (("", "kernel UUID"), (os.path.join(flag_dir, "no_uuid"), "fallback")):
             runs = []
             write(uptime, "1500.25 0.0\n")
-            with HubHarness(port=PORT, env=dict(env, HARMONY_TEST_UPDATE_RUN_SOURCE=source), log_path=daemon_log) as hub:
+            with HubHarness(env=dict(env, HARMONY_TEST_UPDATE_RUN_SOURCE=source), log_path=daemon_log) as hub:
                 for _ in range(2):
                     write(state, "state=failed\nsince=1500\n")
                     if os.path.exists(flag):

@@ -19,7 +19,6 @@ import threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import BUILD_DIR, MOCK_LIB, HubHarness, build_hub_daemon_test, build_mock_lib  # noqa: E402
 
-PORT = 8943
 ASAN_BIN = os.path.join(BUILD_DIR, "hub_daemon_test_asan")
 failed = 0
 
@@ -48,18 +47,14 @@ def write(path, text):
 
 
 class FakeHubRf:
-    """hub_rf's loopback API port (8092, as hub_cmd.c): records the request lines it gets"""
+    """hub_rf's loopback API (8092 on the Hub, hub_cmd.c) on a port the kernel chose: records the
+    request lines it gets"""
 
     def __init__(self):
         self.lines = []
         self.srv = socket.socket()
-        self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        try:
-            self.srv.bind(("127.0.0.1", 8092))
-        except OSError:
-            self.srv.close()
-            self.srv = None
-            return
+        self.srv.bind(("127.0.0.1", 0))
+        self.port = self.srv.getsockname()[1]  # to the daemon as HARMONY_TEST_RF_PORT
         self.srv.listen(4)
         threading.Thread(target=self.run, daemon=True).start()
 
@@ -78,8 +73,7 @@ class FakeHubRf:
                     pass
 
     def close(self):
-        if self.srv:
-            self.srv.close()
+        self.srv.close()
 
 
 def main():
@@ -92,7 +86,9 @@ def main():
         "LD_PRELOAD": (asan + ":" if asan else "") + MOCK_LIB,
         "ASAN_OPTIONS": "detect_leaks=0:abort_on_error=0:log_path=" + os.path.join(log_dir, "asan"),
     }
-    with HubHarness(port=PORT, hub_bin=ASAN_BIN, env=env) as hub:
+    rf = FakeHubRf()
+    env["HARMONY_TEST_RF_PORT"] = str(rf.port)
+    with HubHarness(hub_bin=ASAN_BIN, env=env) as hub:
         d = hub.data_dir
         for n in range(1, 7):
             write(os.path.join(d, "remote_slot%d_map.json" % n),
@@ -121,14 +117,11 @@ def main():
         write(os.path.join(d, "remote_slot6_map.json"), json.dumps({"remote": {"name": "changed"}}))
         write(os.path.join(d, "rf_slot_map.txt"), "1 2 3 4 5 6\n")
         os.remove(os.path.join(d, "bt_host_profiles"))
-        rf = FakeHubRf()
+        rf.lines.clear()
         st, r = hub.http_post("/import", {"target": "bundle", "payload": bundle, "restore_network": True}, timeout=15)
         check(st == 200, "bundle with every section imported", "%s %s" % (st, r))
-        if rf.srv:
-            check(any(l.startswith("POST /api/rf/restart ") for l in rf.lines),
-                  "hub_rf asked to restart for the restored slot table", str(rf.lines))
-        else:
-            print("  SKIP hub_rf restart request (port 8092 in use)")
+        check(any(l.startswith("POST /api/rf/restart ") for l in rf.lines),
+              "hub_rf asked to restart for the restored slot table", str(rf.lines))
         st2, _ = hub.http_get("/api/status")
         check(st2 == 200, "daemon still answers after the import", str(st2))
         with open(os.path.join(d, "remote_slot6_map.json")) as f:

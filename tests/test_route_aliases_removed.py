@@ -14,7 +14,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, _http  # noqa: E402
 
-PORT = 9340
 HOST = "127.0.0.2"
 USERS = {
     "auth_enabled": True,
@@ -41,7 +40,7 @@ def token_ids(hub, headers):
 
 
 def main():
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS}) as hub:
         st, login = hub.http_post("/api/auth/token", {"username": "admin", "password": "secret123"})
         session = login.get("access_token") if isinstance(login, dict) else None
         check(st == 200 and session, "admin logs in", "%s %s" % (st, login))

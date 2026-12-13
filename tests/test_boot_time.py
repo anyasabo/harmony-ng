@@ -17,7 +17,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 from mock_mqtt import MockBroker  # noqa: E402
 
-PORT = 8993
 BASE = "harmony/hub"
 failed = 0
 
@@ -56,7 +55,7 @@ def main():
     try:
         print("[-] boot_time while the clock is not set, then after the sync")
         env = {"HARMONY_MQTT_LIVE": "1", "HARMONY_TEST_CLOCK_UNSET_FILE": marker.name}
-        with HubHarness(port=PORT, env=env, extra_data_files={"mqtt.json": mqtt_cfg}) as hub:
+        with HubHarness(env=env, extra_data_files={"mqtt.json": mqtt_cfg}) as hub:
             deadline = time.time() + 10
             while time.time() < deadline and (BASE + "/hub") not in broker.retained:
                 time.sleep(0.1)

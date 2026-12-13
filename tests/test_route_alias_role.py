@@ -16,7 +16,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 9263
 HOST = "127.0.0.2"
 failed = 0
 
@@ -48,7 +47,7 @@ def duplicate_keys(pairs):
 
 
 def main():
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS}) as hub:
         st, r = hub.http_post("/api/auth/token", {"username": "guest", "password": "guestpass"})
         tok = r.get("access_token") if st == 200 and isinstance(r, dict) else None
         check(tok is not None, "user account logs in", "%s %s" % (st, r))

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Update state for the Home Assistant integration, by push and on request (port 9148, 9149).
+"""Update state for the Home Assistant integration, by push and on request.
 
 - update_status on the WebSocket and the MQTT command channel answers with the fields of
   GET /api/update-status (an ack, cmd_response on MQTT: action, msgId or id, ok) and runs nothing: no apply log, no
@@ -36,8 +36,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, WsClient, build_mock_lib  # noqa: E402
 from mock_mqtt import MockBroker, MockClient  # noqa: E402
 
-PORT = 9148
-PORT_AUTH = 9149
 BASE = "harmony/hub"
 failed = 0
 
@@ -131,7 +129,7 @@ def main():
         return h
 
     try:
-        with HubHarness(port=PORT, env=env, extra_data_files={"mqtt.json": mqtt_cfg}) as hub:
+        with HubHarness(env=env, extra_data_files={"mqtt.json": mqtt_cfg}) as hub:
             deadline = time.time() + 10
             while time.time() < deadline and (BASE + "/status") not in broker.retained:
                 time.sleep(0.1)
@@ -139,7 +137,7 @@ def main():
             cmd.subscribe(BASE + "/cmd/response")
 
             print("[-] the hub object while no update runs")
-            ws = WsClient("127.0.0.1", PORT)
+            ws = WsClient("127.0.0.1", hub.port)
             snap = ws.recv_json(timeout=5)
             h = (snap or {}).get("hub", {})
             check(h.get("updating") is False and h.get("update_state") == "idle"
@@ -147,7 +145,7 @@ def main():
                   "snapshot hub: updating false, update_state idle, no target or error", h)
             check("update_state" in h.get("capabilities", []), "capability update_state", h.get("capabilities"))
             check("sleep_timer" in h.get("capabilities", []), "capability sleep_timer", h.get("capabilities"))
-            body = raw_get("127.0.0.1", PORT, "/api/status")
+            body = raw_get("127.0.0.1", hub.port, "/api/status")
             check(body.count('"updating"') == 1, "GET /api/status has one updating key", body.count('"updating"'))
             st, s = hub.http_get("/api/status")
             check(s.get("updating") is False and s.get("update_state") == "idle", "GET /api/status: idle", s)
@@ -194,7 +192,7 @@ def main():
             rh = wait_hub(lambda x: x.get("update_state") == "failed", 4)
             check(rh is not None and rh.get("updating") is False and rh.get("update_error") == err,
                   "retained <base>/hub republished: failed with update_error", rh)
-            ws2 = WsClient("127.0.0.1", PORT)
+            ws2 = WsClient("127.0.0.1", hub.port)
             h = (ws2.recv_json(timeout=5) or {}).get("hub", {})
             check(h.get("update_state") == "failed" and h.get("update_error") == err, "a new client's snapshot: failed", h)
             ws2.close()
@@ -271,11 +269,11 @@ def main():
                   and rh.get("update_error") == err, "retained <base>/hub republished for the same failure again", rh)
             st, s = hub.http_get("/api/status")
             check(s.get("update_run") == "run-b-0002", "GET /api/status: update_run", s)
-            body = raw_get("127.0.0.1", PORT, "/api/status")
+            body = raw_get("127.0.0.1", hub.port, "/api/status")
             check(body.count('"update_run"') == 1, "GET /api/status has one update_run key", body.count('"update_run"'))
             st, rest = hub.http_get("/api/update-status")
             check(rest.get("update_run") == "run-b-0002", "GET /api/update-status: update_run", rest)
-            ws2 = WsClient("127.0.0.1", PORT)
+            ws2 = WsClient("127.0.0.1", hub.port)
             h = (ws2.recv_json(timeout=5) or {}).get("hub", {})
             ws2.close()
             check(h.get("update_run") == "run-b-0002", "a new client's snapshot: update_run", h)
@@ -318,13 +316,13 @@ def main():
         users = {"auth_enabled": True, "users": [
             {"username": "admin", "password": "secret123", "role": "admin"},
             {"username": "guest", "password": "guestpass", "role": "user"}]}
-        with HubHarness(port=PORT_AUTH, host="127.0.0.2", env=env, extra_config_files={"users.json": users}) as ahub:
+        with HubHarness(host="127.0.0.2", env=env, extra_config_files={"users.json": users}) as ahub:
             def basic(u, p):
                 return {"Authorization": "Basic " + base64.b64encode(("%s:%s" % (u, p)).encode()).decode()}
 
             for user, pw in (("guest", "guestpass"), ("admin", "secret123")):
                 st, _ = ahub.http_get("/api/update-status", headers=basic(user, pw))
-                w = WsClient("127.0.0.2", PORT_AUTH, headers=basic(user, pw))
+                w = WsClient("127.0.0.2", ahub.port, headers=basic(user, pw))
                 w.recv_json(timeout=5)  # snapshot
                 w.send_json({"action": "update_status", "msgId": 9})
                 r = ws_until(w, lambda m: m.get("msgId") == 9, 3) or {}

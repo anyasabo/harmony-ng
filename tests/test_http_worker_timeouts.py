@@ -16,7 +16,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 8901
 failed = 0
 
 
@@ -72,12 +71,12 @@ class Trickler:
 
 def main():
     print("[-] HTTP worker time limits (headers 10 s, body 20 s)")
-    with HubHarness(port=PORT) as hub:
-        check(health_status(PORT) == 200, "/health answers before the slow clients")
+    with HubHarness() as hub:
+        check(health_status(hub.port) == 200, "/health answers before the slow clients")
 
         t0 = time.time()
-        hdr = [Trickler(PORT, b"G", b"ET /health HTTP/1.1\r\nX-Slow: " + b"a" * 200) for _ in range(4)]
-        body = [Trickler(PORT, b"POST /no-such-route HTTP/1.1\r\nHost: x\r\nContent-Length: 4000\r\n\r\n",
+        hdr = [Trickler(hub.port, b"G", b"ET /health HTTP/1.1\r\nX-Slow: " + b"a" * 200) for _ in range(4)]
+        body = [Trickler(hub.port, b"POST /no-such-route HTTP/1.1\r\nHost: x\r\nContent-Length: 4000\r\n\r\n",
                          b"b" * 4000) for _ in range(4)]
         everyone = hdr + body
         stop = threading.Event()
@@ -93,16 +92,16 @@ def main():
         th.start()
         try:
             time.sleep(3)
-            check(health_status(PORT) == 503, "the 8 slow clients hold every worker (503)")
+            check(health_status(hub.port) == 503, "the 8 slow clients hold every worker (503)")
             time.sleep(10.5)  # t = 13.5 s: past the header deadline
-            st = health_status(PORT)
+            st = health_status(hub.port)
             check(st == 200, "/health answers again after the header deadline", "status %d" % st)
             closed = [c.closed_at for c in hdr if c.closed_at is not None]
             check(len(closed) == 4, "the header tricklers were closed", str([c.closed_at for c in hdr]))
             time.sleep(10)  # t = 23.5 s: past the body deadline
             closed = [c.closed_at for c in body if c.closed_at is not None]
             check(len(closed) == 4, "the body tricklers were closed", str([c.closed_at for c in body]))
-            check(health_status(PORT) == 200, "/health answers at the end")
+            check(health_status(hub.port) == 200, "/health answers at the end")
         finally:
             stop.set()
             th.join(3)

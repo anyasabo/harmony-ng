@@ -14,7 +14,6 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 8944
 failed = 0
 EVIL = "<img src=x onerror=alert(1)>Pwn"
 EVIL_CLEAN = "img src=x onerror=alert(1)Pwn"
@@ -47,7 +46,7 @@ def main():
     with open(os.path.join(cfg, "activities.json"), "w") as f:
         json.dump(acts, f)
 
-    with HubHarness(port=PORT, config_dir=cfg) as hub:
+    with HubHarness(config_dir=cfg) as hub:
         st, inv = hub.http_get("/api/inventory")
         d0 = inv["devices"][0] if isinstance(inv, dict) and inv.get("devices") else {}
         check(d0.get("name") == EVIL_CLEAN, "device name cleaned at load", str(d0.get("name")))

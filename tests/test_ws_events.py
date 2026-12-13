@@ -20,7 +20,6 @@ from hub_harness import HubHarness  # noqa: E402
 import bt_status_seed  # noqa: E402
 from ir_rx_signal import ir_rx_bitstream, nec_timings, sirc12_timings  # noqa: E402
 
-PORT = 8997
 g_passed = 0
 g_failed = 0
 
@@ -422,7 +421,7 @@ def test_ir_capture(hub):
 
 
 def main():
-    with HubHarness(port=PORT) as hub:
+    with HubHarness() as hub:
         test_activity_switch(hub)
         test_state_watcher(hub)
         test_button_events(hub)

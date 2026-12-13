@@ -33,7 +33,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, MOCK_LIB, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 8943
+PORT = None  # the port of the test daemon that runs now, set by each test from HubHarness.port
 HOST = "127.0.0.2"
 failed = 0
 
@@ -195,6 +195,7 @@ def ws_race_attempt(token):
 
 
 def test_ws_role_race():
+    global PORT
     print("[-] 1  WebSocket role is set before the main loop sees the client")
     tmp = tempfile.mkdtemp(prefix="hold101_")
     src = os.path.join(tmp, "hold.c")
@@ -202,8 +203,9 @@ def test_ws_role_race():
     with open(src, "w") as f:
         f.write(HOLD_101)
     subprocess.run(["gcc", "-shared", "-fPIC", "-O2", "-o", so, src, "-ldl"], check=True)
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS},
-                    env={"LD_PRELOAD": "%s:%s" % (MOCK_LIB, so)}):
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS},
+                    env={"LD_PRELOAD": "%s:%s" % (MOCK_LIB, so)}) as hub:
+        PORT = hub.port
         tok = login("guest", "guestpass")
         check(tok is not None, "operator login")
         stop = threading.Event()
@@ -223,8 +225,10 @@ def test_ws_role_race():
 
 
 def test_basic_limit():
+    global PORT
     print("[-] 2  Basic auth is rate limited")
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS}):
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS}) as hub:
+        PORT = hub.port
         st, _ = call("GET", "/api/users", headers=basic("admin", "secret123"))
         check(st == 200, "right Basic password accepted", str(st))
         for i in range(3):
@@ -239,11 +243,13 @@ def test_basic_limit():
 
 
 def test_operator_and_accounts():
+    global PORT
     print("[-] 3, 4, 5.x  operator rights, accounts, sessions, tokens")
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS},
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS},
                     extra_data_files={"mqtt.json": {"enabled": False, "host": "192.0.2.10", "port": 1883,
                                                     "username": "hub", "password": "SAMPLE-MQTT-PASSWORD",
                                                     "baseTopic": "harmony/hub"}}) as hub:
+        PORT = hub.port
         adm = login("admin", "secret123")
         op = login("guest", "guestpass")
         check(adm and op, "admin and operator logins")
@@ -320,15 +326,19 @@ def test_operator_and_accounts():
 
 
 def test_tokens_while_off():
+    global PORT
     print("[-] 5.5 no access tokens while authentication is off")
-    with HubHarness(port=PORT, host=HOST):
+    with HubHarness(host=HOST) as hub:
+        PORT = hub.port
         st, r = call("POST", "/api/auth/tokens", {"name": "planted"})
         check(st == 409, "token creation refused with authentication off", "%s %s" % (st, r))
 
 
 def test_fail_closed():
+    global PORT
     print("[-] 5.7 unreadable account files fail closed")
-    with HubHarness(port=PORT, host=HOST, extra_config_files={"users.json": USERS}) as hub:
+    with HubHarness(host=HOST, extra_config_files={"users.json": USERS}) as hub:
+        PORT = hub.port
         st, _ = call("GET", "/api/users")
         check(st == 401, "auth on: anonymous refused", str(st))
         open(os.path.join(hub.data_dir, "config", "users.json"), "w").close()
@@ -342,10 +352,12 @@ def test_fail_closed():
 def test_legacy_conf_counts():
     """Accounts only in the legacy webui_auth.conf (no users.json yet): authentication is on, also
     where the count is asked for without a buffer (load_user_accounts(NULL, 0, ...))."""
+    global PORT
     print("[-] legacy webui_auth.conf without users.json")
     import hashlib
     ha1 = hashlib.sha256(b"legacy:Harmony Hub:legacypass").hexdigest()
-    with HubHarness(port=PORT, host=HOST, extra_data_files={"webui_auth.conf": "legacy:%s:admin\n" % ha1}) as hub:
+    with HubHarness(host=HOST, extra_data_files={"webui_auth.conf": "legacy:%s:admin\n" % ha1}) as hub:
+        PORT = hub.port
         assert not os.path.exists(os.path.join(hub.data_dir, "config", "users.json"))
         st, _ = call("GET", "/api/users")
         check(st == 401, "auth on from the legacy file: anonymous refused", str(st))
@@ -355,13 +367,10 @@ def test_legacy_conf_counts():
         check(st in (200, 201), "token creation sees authentication on (not 409)", "%s %s" % (st, r))
 
 
-LEGACY_PORT = 8946
-
-
-def shim_upgrade(origin):
-    s = socket.create_connection(("127.0.0.1", LEGACY_PORT), timeout=3.0)
+def shim_upgrade(port, origin):
+    s = socket.create_connection(("127.0.0.1", port), timeout=3.0)
     req = ("GET / HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-           "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n" % LEGACY_PORT)
+           "Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n" % port)
     if origin:
         req += "Origin: %s\r\n" % origin
     s.sendall((req + "\r\n").encode())
@@ -379,13 +388,14 @@ def test_shim_origin():
     with open(os.path.join(SAMPLE_CONFIG, "settings.json")) as f:
         st_json = json.load(f)
     st_json["legacy_enabled"] = True
-    with HubHarness(port=PORT, host=HOST, args=["--legacy-port", str(LEGACY_PORT), "--ssdp-port", "0"],
-                    extra_config_files={"settings.json": st_json}):
-        check(" 101 " in shim_upgrade(None), "no Origin (aioharmony, scripts): accepted")
-        check(" 101 " in shim_upgrade("http://127.0.0.1:%d" % LEGACY_PORT), "Origin of the shim itself: accepted")
-        r = shim_upgrade("http://evil.example")
+    with HubHarness(host=HOST, args=["--legacy-port", "0"],
+                    extra_config_files={"settings.json": st_json}) as hub:
+        shim = hub.legacy_port
+        check(" 101 " in shim_upgrade(shim, None), "no Origin (aioharmony, scripts): accepted")
+        check(" 101 " in shim_upgrade(shim, "http://127.0.0.1:%d" % shim), "Origin of the shim itself: accepted")
+        r = shim_upgrade(shim, "http://evil.example")
         check(" 403 " in r, "Origin of another site: refused", r)
-        r = shim_upgrade("null")
+        r = shim_upgrade(shim, "null")
         check(" 403 " in r, "Origin null (sandboxed page): refused", r)
 
 

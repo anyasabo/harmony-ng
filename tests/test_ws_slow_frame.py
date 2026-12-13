@@ -17,7 +17,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 8902
 failed = 0
 
 
@@ -61,7 +60,7 @@ def pong_for(ws, msg_id, timeout):
 
 def main():
     print("[-] WebSocket frames read without blocking the main loop")
-    with HubHarness(port=PORT) as hub:
+    with HubHarness() as hub:
         other = hub.ws()
         other.recv_json(3)  # snapshot
 
@@ -85,7 +84,7 @@ def main():
         th.start()
         try:
             time.sleep(1)
-            times = [health_time(PORT) for _ in range(3)]
+            times = [health_time(hub.port) for _ in range(3)]
             check(all(t is not None and t < 1.0 for t in times),
                   "/health answers at once while a frame trickles in", str(times))
             t0 = time.time()
@@ -131,7 +130,7 @@ def main():
             if fr[0] == 0x1:
                 replies.append(json.loads(fr[1].decode("utf-8", "replace")))
         check(closed, "a frame larger than the buffer drops the client", "replies %s" % replies)
-        check(health_time(PORT) is not None, "the Hub still answers afterwards")
+        check(health_time(hub.port) is not None, "the Hub still answers afterwards")
         other.close()
 
     if failed:

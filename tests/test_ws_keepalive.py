@@ -13,7 +13,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, build_hub_daemon_test, BUILD_DIR  # noqa: E402
 
-PORT = 8993
 KEEPALIVE_BIN = os.path.join(BUILD_DIR, "hub_daemon_test_keepalive")
 failed = 0
 
@@ -31,7 +30,7 @@ def main():
     build_hub_daemon_test(force=not os.path.exists(KEEPALIVE_BIN),
                           extra_cflags=["-DWS_PING_INTERVAL_S=2", "-DWS_PONG_TIMEOUT_S=1"], out=KEEPALIVE_BIN)
     print("[-] 3.10 keepalive (ping after 2 s idle, drop 1 s later)")
-    with HubHarness(port=PORT, hub_bin=KEEPALIVE_BIN) as hub:
+    with HubHarness(hub_bin=KEEPALIVE_BIN) as hub:
         good = hub.ws()
         good.recv_json(3)  # snapshot
         # A client that answers pings (recv_json answers them) stays for 10 s and still gets events

@@ -17,7 +17,6 @@ import threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, build_hub_daemon_test, build_mock_lib  # noqa: E402
 
-PORT = 9610
 failed = 0
 
 
@@ -31,18 +30,14 @@ def check(cond, name, detail=""):
 
 
 class FakeHubRf:
-    """hub_rf's loopback API port (8092, as hub_cmd.c): counts the restart requests"""
+    """hub_rf's loopback API (8092 on the Hub, hub_cmd.c) on a port the kernel chose: counts the
+    restart requests"""
 
     def __init__(self):
         self.lines = []
         self.srv = socket.socket()
-        self.srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        try:
-            self.srv.bind(("127.0.0.1", 8092))
-        except OSError:
-            self.srv.close()
-            self.srv = None
-            return
+        self.srv.bind(("127.0.0.1", 0))
+        self.port = self.srv.getsockname()[1]  # to the daemon as HARMONY_TEST_RF_PORT
         self.srv.listen(8)
         threading.Thread(target=self.run, daemon=True).start()
 
@@ -66,8 +61,7 @@ class FakeHubRf:
         return n
 
     def close(self):
-        if self.srv:
-            self.srv.close()
+        self.srv.close()
 
 
 def write(path, text):
@@ -86,9 +80,7 @@ def main():
     build_mock_lib()
     build_hub_daemon_test()
     rf = FakeHubRf()
-    if not rf.srv:
-        print("  SKIP port 8092 in use: the restart requests cannot be counted")
-    with HubHarness(port=PORT) as hub:
+    with HubHarness(env={"HARMONY_TEST_RF_PORT": str(rf.port)}) as hub:
         d = hub.data_dir
         table = os.path.join(d, "rf_slot_map.txt")
         write(table, "1 4 3 2 5 6\n")
@@ -104,32 +96,27 @@ def main():
             st, r = hub.http_post("/import", {"target": "bundle", "payload": dict(bundle, rf_slot_map=value)}, timeout=15)
             check(st == 400 and "rf_slot_map" in json.dumps(r), "bundle with %s is refused" % label, "%s %s" % (st, r))
             check(read(table) == "1 4 3 2 5 6\n", "the table file is unchanged (%s)" % label, repr(read(table)))
-            if rf.srv:
-                check(rf.restarts() == 0, "hub_rf not restarted (%s)" % label)
+            check(rf.restarts() == 0, "hub_rf not restarted (%s)" % label)
 
         # the live table again (other spacing): nothing for hub_rf to do
         st, r = hub.http_post("/import", {"target": "bundle", "payload": dict(bundle, rf_slot_map="1  4 3 2 5 6")}, timeout=15)
         check(st == 200, "bundle with the live table imports", "%s %s" % (st, r))
-        if rf.srv:
-            check(rf.restarts() == 0, "the live table does not restart hub_rf")
+        check(rf.restarts() == 0, "the live table does not restart hub_rf")
 
         st, r = hub.http_post("/import", {"target": "bundle", "payload": dict(bundle, rf_slot_map="2 1 3 4 5 6\n")}, timeout=15)
         check(st == 200 and read(table) == "2 1 3 4 5 6\n", "another table imports", "%s %s %r" % (st, r, read(table)))
-        if rf.srv:
-            check(rf.restarts() == 1, "a changed table restarts hub_rf once")
+        check(rf.restarts() == 1, "a changed table restarts hub_rf once")
 
         # no table file on the Hub = slots and pipes the same
         os.unlink(table)
         st, r = hub.http_post("/import", {"target": "bundle", "payload": dict(bundle, rf_slot_map="1 2 3 4 5 6\n")}, timeout=15)
         check(st == 200, "the plain table imports on a Hub without a table file", "%s %s" % (st, r))
-        if rf.srv:
-            check(rf.restarts() == 0, "...without a restart (hub_rf already uses it)")
+        check(rf.restarts() == 0, "...without a restart (hub_rf already uses it)")
 
         # single target, both ways
         st, r = hub.http_post("/import", {"target": "rf_slot_map", "payload": "1 4 3 2 5 6"}, timeout=15)
         check(st == 200 and read(table) == "1 4 3 2 5 6\n", "rf_slot_map imports as a single target", "%s %s" % (st, r))
-        if rf.srv:
-            check(rf.restarts() == 1, "...and restarts hub_rf")
+        check(rf.restarts() == 1, "...and restarts hub_rf")
         st, r = hub.http_post("/import", {"target": "rf_slot_map", "payload": "1 2 2 4 5 6"}, timeout=15)
         check(st == 400 and read(table) == "1 4 3 2 5 6\n", "a single target that is no table is refused", "%s %s" % (st, r))
         st, body = hub.http_get("/export/rf_slot_map")

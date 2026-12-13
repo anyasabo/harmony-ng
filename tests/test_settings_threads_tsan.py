@@ -9,8 +9,9 @@ reopen and rebuild the mDNS and SSDP responders, while the main loop read the sa
 records. The settings now wait for the main loop, and the MQTT client keeps its connection state
 under one lock (the connect worker installs its socket only if nothing replaced it meanwhile).
 
-Builds hub_daemon_test with -fsanitize=thread (run with ASLR off: setarch -R), a mock broker on
-9105, daemon 9108, mDNS 9106, SSDP 9107, shim 9109. Skipped when the compiler has no TSan.
+Builds hub_daemon_test with -fsanitize=thread (run with ASLR off: setarch -R), a mock broker,
+the daemon, mDNS, SSDP and the shim, each on a port the kernel chose. Skipped when the compiler has
+no TSan.
 """
 
 import glob
@@ -26,11 +27,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, BUILD_DIR, SAMPLE_CONFIG, build_hub_daemon_test  # noqa: E402
 from mock_mqtt import MockBroker  # noqa: E402
 
-PORT = 9108
-BROKER_PORT = 9105
-MDNS_PORT = 9106
-SSDP_PORT = 9107
-LEGACY_PORT = 9109
 WATCHED = ("mqtt_client.c", "hub_mqtt.c", "hub_mdns.c", "hub_ssdp.c")
 
 
@@ -53,15 +49,15 @@ def main():
         settings = json.load(f)
     settings["legacy_enabled"] = True
     settings["mdns_enabled"] = True
-    broker = MockBroker(port=BROKER_PORT)
-    mqtt_cfg = {"enabled": True, "host": "127.0.0.1", "port": BROKER_PORT, "baseTopic": "harmony/hub",
+    broker = MockBroker()
+    mqtt_cfg = {"enabled": True, "host": "127.0.0.1", "port": broker.port, "baseTopic": "harmony/hub",
                 "clientId": "harmony-tsan", "haDiscovery": False}
     env = {"HARMONY_MQTT_LIVE": "1",
            "TSAN_OPTIONS": "log_path=%s/tsan report_signal_unsafe=0 history_size=4" % logdir}
-    args = ["--mdns-port", str(MDNS_PORT), "--ssdp-port", str(SSDP_PORT), "--legacy-port", str(LEGACY_PORT)]
+    args = ["--mdns-port", "0", "--ssdp-port", "0", "--legacy-port", "0"]
     print("[-] settings saved while the main loop runs MQTT, mDNS and SSDP (ThreadSanitizer)")
     try:
-        with HubHarness(port=PORT, hub_bin=wrapper, env=env, args=args,
+        with HubHarness(hub_bin=wrapper, env=env, args=args,
                         extra_config_files={"settings.json": settings},
                         extra_data_files={"mqtt.json": mqtt_cfg}) as hub:
             time.sleep(1.0)

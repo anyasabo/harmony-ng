@@ -51,7 +51,6 @@ def ds_devices():
         d = json.load(f)
     d["devices"][0]["stateSource"] = "ha"
     return d
-PORT = 8991
 UNIT_ID = "20140101120000-000001"
 BT_STATUS_FILE = "/tmp/hub_btstack_status.json"
 
@@ -167,7 +166,7 @@ def main():
                    "HARMONY_TEST_UPDATE_LOG": upd["log"], "HARMONY_TEST_UPTIME_FILE": upd["uptime"]}
         with open(upd["uptime"], "w") as f:
             f.write("1000.50 0.0\n")
-        with HubHarness(port=PORT, args=["--mfg-file", mfg_path], env=upd_env,
+        with HubHarness(args=["--mfg-file", mfg_path], env=upd_env,
                         extra_config_files={"devices.json": ds_devices()}) as hub:
             time.sleep(1.5)  # watcher baseline (bt_status emitted from the file)
             st, r = hub.http_post("/api/rf/status-changed", RF_STATUS)
@@ -319,7 +318,7 @@ def main():
         mqtt_cfg = {"enabled": True, "host": "127.0.0.1", "port": broker.port, "baseTopic": "harmony/hub",
                     "clientId": "harmony_hub"}
         try:
-            with HubHarness(port=PORT + 1, args=["--mfg-file", mfg_path], env={"HARMONY_MQTT_LIVE": "1"},
+            with HubHarness(args=["--mfg-file", mfg_path], env={"HARMONY_MQTT_LIVE": "1"},
                             extra_data_files={"mqtt.json": mqtt_cfg},
                             extra_config_files={"devices.json": ds_devices()}) as hub:
                 obs = MockClient("127.0.0.1", broker.port, "observer")
@@ -380,15 +379,14 @@ def main():
         print("[-] Recording Logitech shim fixtures")
         import test_hbus
         import test_ssdp
-        test_hbus.LEGACY_PORT = PORT + 100
-        test_ssdp.SSDP_PORT = PORT + 200
         with open(os.path.join(SAMPLE_CONFIG, "settings.json")) as f:
             legacy_settings = json.load(f)
         legacy_settings["legacy_enabled"] = True
-        with HubHarness(port=PORT + 2, args=["--mfg-file", mfg_path, "--legacy-port", str(test_hbus.LEGACY_PORT),
-                                             "--ssdp-port", str(test_ssdp.SSDP_PORT)],
+        with HubHarness(args=["--mfg-file", mfg_path, "--legacy-port", "0", "--ssdp-port", "0"],
                         extra_config_files={"settings.json": legacy_settings},
                         extra_root_files={"luaworks/provision/preferences": {"remoteId": 1234567}}) as hub:
+            # the helpers of test_hbus and test_ssdp talk to these ports
+            test_hbus.LEGACY_PORT, test_ssdp.SSDP_PORT = hub.legacy_port, hub.ssdp_port
             time.sleep(0.5)
             st, head, prov = test_hbus.provision(hub)
             write_json(args.out, "hbus_provision.json", prov)

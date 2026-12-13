@@ -24,7 +24,6 @@ from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 from test_bt_api_checks import PIPE, open_pipe_reader, read_pipe  # noqa: E402
 from bt_status_seed import BT_STATUS_FILE, sample_text, remove_status  # noqa: E402
 
-PORT = 9163
 PS3 = "00:11:22:33:44:03"  # test address, not a real device
 failed = 0
 
@@ -83,7 +82,7 @@ def main():
     cfg = config_dir()
     log_path = os.path.join(cfg, "hub.log")
     try:
-        with HubHarness(port=PORT, config_dir=cfg, log_path=log_path) as hub:
+        with HubHarness(config_dir=cfg, log_path=log_path) as hub:
             print("[-] POST /api/bt-pairing profile")
             mark = log_len(log_path)
             st, r = hub.http_post("/api/bt-pairing", {"enable": True, "deviceId": "3", "profile": "ps3"})

@@ -7,7 +7,7 @@ orch_switch_activity() used to release its lock after the busy check and only th
 state and build the transition, so two requests on two threads could both pass the check and
 both write the same step queue. The window is a few instructions wide; an LD_PRELOAD shim makes
 every pthread_mutex_unlock() of the request threads wait 3 ms so a test hits it every time.
-hub_daemon_test on port 9102, its own mock root.
+hub_daemon_test on its own mock root.
 """
 
 import json
@@ -21,7 +21,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 9102
 TRIALS = 6
 failed = 0
 
@@ -75,7 +74,7 @@ def main():
     print("[-] two activity requests at the same moment")
     from hub_harness import MOCK_LIB
     shim = build_shim()
-    with HubHarness(port=PORT, env={"LD_PRELOAD": "%s:%s" % (MOCK_LIB, shim)}) as hub:
+    with HubHarness(env={"LD_PRELOAD": "%s:%s" % (MOCK_LIB, shim)}) as hub:
         both_started = 0
         wrong_activity = 0
         for t in range(TRIALS):

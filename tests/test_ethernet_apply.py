@@ -15,7 +15,6 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, BUILD_DIR, MOCK_LIB, build_mock_lib  # noqa: E402
 
-PORT = 8979
 TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 SHIM = os.path.join(BUILD_DIR, "system_record_shim.so")
 
@@ -38,7 +37,7 @@ def main():
     os.close(fd)
     try:
         env = {"LD_PRELOAD": MOCK_LIB + ":" + SHIM, "SYSTEM_RECORD_FILE": rec}
-        with HubHarness(port=PORT, env=env) as hub:
+        with HubHarness(env=env) as hub:
             open(rec, "w").close()  # only what the request runs
             st, r = hub.http_post("/api/ethernet-save", {"eth_enabled": True, "eth_mode": "dhcp", "apply": "apply"})
             check(st == 200 and isinstance(r, dict) and r.get("ok") is True, "ethernet settings saved", "%s %s" % (st, r))

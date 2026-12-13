@@ -13,8 +13,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 8975
-
 
 def main():
     failures = []
@@ -24,12 +22,12 @@ def main():
         if not cond:
             failures.append(name)
 
-    with HubHarness(port=PORT, extra_data_files={"current_activity": "99\n"}) as hub:
+    with HubHarness(extra_data_files={"current_activity": "99\n"}) as hub:
         st, s = hub.http_get("/api/activity")
         check(st == 200 and str(s.get("activity")) == "-1" and s.get("state") == 0,
               "saved activity 99 (not configured): starts as PowerOff, idle", "%s %s" % (st, s))
 
-    with HubHarness(port=PORT, extra_data_files={"current_activity": "10\n"}) as hub:
+    with HubHarness(extra_data_files={"current_activity": "10\n"}) as hub:
         st, s = hub.http_get("/api/activity")
         check(st == 200 and str(s.get("activity")) == "10" and s.get("state") == 2,
               "saved activity 10 (configured): restored as running", "%s %s" % (st, s))

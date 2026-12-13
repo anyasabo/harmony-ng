@@ -26,9 +26,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness  # noqa: E402
 
-PORT = 9680
-FAST_PORT = 9681
-MUTE_PORT = 9682
 GOT = []   # (seconds since the case began, path) of every request FAST got
 T0 = [time.time()]
 
@@ -47,10 +44,10 @@ class Fast(BaseHTTPRequestHandler):
         pass
 
 
-def mute(port):
+def mute():
+    """A device that accepts and never answers, on a port the kernel chose (s.getsockname()[1])"""
     s = socket.socket()
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    s.bind(("127.0.0.1", port))
+    s.bind(("127.0.0.1", 0))
     s.listen(32)
     held = []
 
@@ -91,20 +88,21 @@ def main():
         if not cond:
             failures.append(name)
 
-    fast = ThreadingHTTPServer(("127.0.0.1", FAST_PORT), Fast)
+    fast = ThreadingHTTPServer(("127.0.0.1", 0), Fast)
     threading.Thread(target=fast.serve_forever, daemon=True).start()
-    muted = mute(MUTE_PORT)
+    muted = mute()
     tmp = tempfile.mkdtemp(prefix="net_queue_")
     log = os.path.join(tmp, "hub.log")
     sock = os.path.join(tmp, "keys.sock")
-    env = {"HARMONY_TEST_NET_LOOPBACK_PORTS": "%d,%d" % (FAST_PORT, MUTE_PORT)}
+    fast_port, mute_port = fast.server_address[1], muted.getsockname()[1]
+    env = {"HARMONY_TEST_NET_LOOPBACK_PORTS": "%d,%d" % (fast_port, mute_port)}
     cmds = ["PowerOn", "InputHdmi1", "VolUp", "VolDown", "Mute", "Menu", "Up", "Down"]
     try:
-        with HubHarness(port=PORT, log_path=log, env=env, args=["--key-socket", sock]) as hub:
+        with HubHarness(log_path=log, env=env, args=["--key-socket", sock]) as hub:
             post = hub.http_post
             check(post("/api/settings", {"dry_run": False})[0] == 200, "dry run off")
-            for did, name, port, tmo in (("63", "Fast", FAST_PORT, 4000), ("64", "Mute", MUTE_PORT, 4000),
-                                         ("65", "Mid", MUTE_PORT, 3000)):
+            for did, name, port, tmo in (("63", "Fast", fast_port, 4000), ("64", "Mute", mute_port, 4000),
+                                         ("65", "Mid", mute_port, 3000)):
                 st, r = post("/api/device-save", {"id": did, "name": name, "type": "HTTP", "netHost": "127.0.0.1",
                                                   "netPort": port, "netTimeoutMs": tmo, "isPowerAlwaysOn": True,
                                                   "commands": [{"name": c, "httpPath": "/" + c.lower()} for c in cmds]})

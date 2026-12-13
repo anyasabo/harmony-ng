@@ -14,7 +14,6 @@ sys.path.insert(0, SCRIPT_DIR)
 from hub_harness import HubHarness, BUILD_DIR, build_hub_daemon_test  # noqa: E402
 import test_ir_hold  # noqa: E402
 
-PORT = 8952
 TICKS = os.sysconf("SC_CLK_TCK")
 failed = 0
 
@@ -46,7 +45,7 @@ def main():
     build_hub_daemon_test()
     with tempfile.TemporaryDirectory(prefix="irhold_cpu_") as tmp:
         sock_path = os.path.join(tmp, "keys.sock")
-        with HubHarness(port=PORT, args=["--key-socket", sock_path],
+        with HubHarness(args=["--key-socket", sock_path],
                         extra_config_files={"devices.json": test_ir_hold.devices()}) as hub:
             with open(os.path.join(hub.mock_dir, "i2s_tx_realtime"), "w") as f:
                 f.write("1")

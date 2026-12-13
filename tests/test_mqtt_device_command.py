@@ -19,8 +19,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 8974
-
 
 def config_dir():
     d = tempfile.mkdtemp(prefix="mqtt_dev_")
@@ -43,7 +41,7 @@ def main():
 
     cfg = config_dir()
     try:
-        with HubHarness(port=PORT, config_dir=cfg) as hub:
+        with HubHarness(config_dir=cfg) as hub:
             ev = hub.ws()
             ev.recv_json(5)  # snapshot
             cmd = hub.ws()

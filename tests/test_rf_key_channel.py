@@ -37,7 +37,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, REPO_ROOT, BUILD_DIR, MOCK_LIB, SAMPLE_CONFIG  # noqa: E402
 
-PORT = 8938
 STALE_MS = 1000
 IR_LINE = b"[DRY-RUN] IR Keycode simulated"
 failed = 0
@@ -113,7 +112,7 @@ def run_client(client, hub, sock_path, events, linger_ms):
     env["HARMONY_MOCK_ROLE"] = "hub"
     env["LD_PRELOAD"] = MOCK_LIB
     lines = "".join("%d %s VolumeUp 9\n" % (wait, action) for wait, action in events)
-    return subprocess.run([client, str(PORT), sock_path, str(linger_ms)], input=lines, text=True,
+    return subprocess.run([client, str(hub.port), sock_path, str(linger_ms)], input=lines, text=True,
                           capture_output=True, env=env, timeout=30)
 
 
@@ -135,7 +134,7 @@ def test_channel_order_and_stale(tmp):
     print("[*] key channel: fresh press runs, stale press/hold skipped, stale release runs")
     sock_path = os.path.join(tmp, "keys1.sock")
     log_path = os.path.join(tmp, "daemon1.log")
-    with HubHarness(port=PORT, log_path=log_path, args=["--key-socket", sock_path],
+    with HubHarness(log_path=log_path, args=["--key-socket", sock_path],
                     extra_config_files={"devices.json": devices_with_amp()}) as hub:
         pin_one_cpu(hub.proc.pid)
         check(os.path.exists(sock_path), "the daemon binds the key channel socket")
@@ -164,7 +163,7 @@ def test_hub_rf_hold_across_stall(tmp, client):
     print("[*] hub_rf key path: a held key while the main loop is stalled for 7 s")
     sock_path = os.path.join(tmp, "keys2.sock")
     log_path = os.path.join(tmp, "daemon2.log")
-    with HubHarness(port=PORT, log_path=log_path, args=["--key-socket", sock_path],
+    with HubHarness(log_path=log_path, args=["--key-socket", sock_path],
                     extra_config_files={"devices.json": devices_with_amp()}) as hub:
         pin_one_cpu(hub.proc.pid)
         obs = hub.ws()
@@ -197,7 +196,7 @@ def test_hub_rf_hold_across_stall(tmp, client):
 def test_http_fallback(tmp, client):
     print("[*] hub_rf against a daemon without the key channel: HTTP fallback")
     log_path = os.path.join(tmp, "daemon3.log")
-    with HubHarness(port=PORT, log_path=log_path, extra_config_files={"devices.json": devices_with_amp()}) as hub:
+    with HubHarness(log_path=log_path, extra_config_files={"devices.json": devices_with_amp()}) as hub:
         ws = hub.ws()
         ws.drain(0.3)
         res = run_client(client, hub, os.path.join(tmp, "missing.sock"), [(0, "press"), (100, "release")], 2500)
