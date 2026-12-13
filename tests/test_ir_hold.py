@@ -65,6 +65,7 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness, SAMPLE_CONFIG  # noqa: E402
 from ir_rx_signal import append_rx, ir_rx_bitstream, nec_timings  # noqa: E402
+from wait_helpers import wait_log  # noqa: E402
 
 PORT = 8951
 DEADLINE_MS = 600        # HW_IR_HOLD_DEADLINE_MS
@@ -200,14 +201,19 @@ class Tx:
         return out
 
     def wait_quiet(self, quiet=0.45, timeout=8.0):
-        """Returns the frames once nothing new went out for `quiet` seconds"""
-        t_end = time.time() + timeout
-        last, last_change = -1, time.time()
-        while time.time() < t_end:
+        """Returns the frames once nothing new went out for `quiet` seconds after the first new
+        frame since mark(), or after `timeout` seconds without a new frame (an empty list).
+
+        The quiet time starts at the first new frame, not at the call: on a loaded machine the
+        first frame of a send came more than 0.45 s after mark(), and the wait returned no frames
+        (tests/test_ir_tx_wait.py)."""
+        t_end = time.monotonic() + timeout
+        last, last_change = self.lines, time.monotonic()
+        while time.monotonic() < t_end:
             n = len(self._read()[0])
             if n != last:
-                last, last_change = n, time.time()
-            elif time.time() - last_change >= quiet:
+                last, last_change = n, time.monotonic()
+            elif n > self.lines and time.monotonic() - last_change >= quiet:
                 break
             time.sleep(0.02)
         return self.frames()
@@ -676,7 +682,13 @@ def test_drain_error_stops_hold(hub, tx, keys, log_path):
         with open(start_err_path, "w") as f:
             f.write("%d %d\n" % (errno.EIO, skip))
         keys.play([(0, "press", "Finish"), (20, "release", "Finish")], dev="9")
-        fr = tx.wait_quiet(quiet=0.5)
+        if want:
+            fr = tx.wait_quiet(quiet=0.5)
+        else:
+            # no frame goes out, and wait_quiet() waits for a first frame until its timeout (8 s):
+            # the log line of the stop says that the send is over
+            wait_log(log_path, "send failed (-6) after 0 frame(s)", 8, since=log_off)
+            fr = tx.frames()
         if os.path.exists(start_err_path):
             os.unlink(start_err_path)
         with open(log_path, "rb") as f:
