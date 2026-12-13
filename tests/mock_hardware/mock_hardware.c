@@ -82,6 +82,8 @@ static const char *get_mock_dir(void) {
     return (d && d[0]) ? d : DEFAULT_MOCK_DIR;
 }
 
+/* Makes the mock folder and its sysfs folder. Only a call that redirects a path into the folder
+ * calls it: a test that removed its folder at the end must not get it back from an unrelated open. */
 static void ensure_mock_dirs(void) {
     const char *md = get_mock_dir();
     char path[512];
@@ -417,7 +419,6 @@ int statvfs(const char *path, struct statvfs *buf) {
 
 int open(const char *pathname, int flags, ...) {
     init_real_functions();
-    ensure_mock_dirs();
 
     mode_t mode = 0;
     if (flags & O_CREAT) {
@@ -429,6 +430,7 @@ int open(const char *pathname, int flags, ...) {
 
     if (strcmp(pathname, "/dev/i2s") == 0 && (flags & O_ACCMODE) == O_WRONLY) {
         char tx[512];
+        ensure_mock_dirs();
         snprintf(tx, sizeof(tx), "%s/i2s_tx", get_mock_dir());
         int fd = real_open(tx, O_WRONLY | O_CREAT | O_APPEND, 0644);
         if (fd >= 0) { g_i2s_tx_mock_fd = fd; g_i2s_tx_played = lseek(fd, 0, SEEK_END); }
@@ -436,6 +438,7 @@ int open(const char *pathname, int flags, ...) {
     }
     if (strcmp(pathname, "/dev/i2s") == 0 && (flags & O_ACCMODE) == O_RDONLY) {
         char rx[512];
+        ensure_mock_dirs();
         snprintf(rx, sizeof(rx), "%s/i2s_rx", get_mock_dir());
         int fd = real_open(rx, flags & ~O_CREAT, 0);
         if (fd >= 0) g_i2s_rx_mock_fd = fd;
@@ -445,6 +448,7 @@ int open(const char *pathname, int flags, ...) {
     char resolved[512];
     int special_type = 0;
     const char *target = resolve_mock_path(pathname, resolved, sizeof(resolved), &special_type);
+    if (target != pathname) ensure_mock_dirs();
 
     /* Special Handling: RF SPI via Unix Socket */
     if (special_type == 1) {
@@ -492,7 +496,6 @@ int open(const char *pathname, int flags, ...) {
 
 int open64(const char *pathname, int flags, ...) {
     init_real_functions();
-    ensure_mock_dirs();
 
     mode_t mode = 0;
     if (flags & O_CREAT) {
@@ -504,6 +507,7 @@ int open64(const char *pathname, int flags, ...) {
 
     if (strcmp(pathname, "/dev/i2s") == 0 && (flags & O_ACCMODE) == O_WRONLY) {
         char tx[512];
+        ensure_mock_dirs();
         snprintf(tx, sizeof(tx), "%s/i2s_tx", get_mock_dir());
         int fd = real_open64(tx, O_WRONLY | O_CREAT | O_APPEND, 0644);
         if (fd >= 0) { g_i2s_tx_mock_fd = fd; g_i2s_tx_played = lseek(fd, 0, SEEK_END); }
@@ -511,6 +515,7 @@ int open64(const char *pathname, int flags, ...) {
     }
     if (strcmp(pathname, "/dev/i2s") == 0 && (flags & O_ACCMODE) == O_RDONLY) {
         char rx[512];
+        ensure_mock_dirs();
         snprintf(rx, sizeof(rx), "%s/i2s_rx", get_mock_dir());
         int fd = real_open64(rx, flags & ~O_CREAT, 0);
         if (fd >= 0) g_i2s_rx_mock_fd = fd;
@@ -520,6 +525,7 @@ int open64(const char *pathname, int flags, ...) {
     char resolved[512];
     int special_type = 0;
     const char *target = resolve_mock_path(pathname, resolved, sizeof(resolved), &special_type);
+    if (target != pathname) ensure_mock_dirs();
 
     if (special_type == 1) {
         int s = open_unix_socket(target);
@@ -557,11 +563,11 @@ int open64(const char *pathname, int flags, ...) {
 
 FILE *fopen(const char *path, const char *mode) {
     init_real_functions();
-    ensure_mock_dirs();
 
     char resolved[512];
     int special_type = 0;
     const char *target = resolve_mock_path(path, resolved, sizeof(resolved), &special_type);
+    if (target != path) ensure_mock_dirs();
 
     FILE *f = real_fopen(target, mode);
     if (!f && strstr(target, "/sysfs/") != NULL && mode[0] == 'r') {
@@ -584,11 +590,11 @@ FILE *fopen(const char *path, const char *mode) {
 
 FILE *fopen64(const char *path, const char *mode) {
     init_real_functions();
-    ensure_mock_dirs();
 
     char resolved[512];
     int special_type = 0;
     const char *target = resolve_mock_path(path, resolved, sizeof(resolved), &special_type);
+    if (target != path) ensure_mock_dirs();
     FILE *f = real_fopen64(target, mode);
     if (!f && strstr(target, "/sysfs/") != NULL && mode[0] == 'r') {
         FILE *w = real_fopen(target, "w");
