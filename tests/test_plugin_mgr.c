@@ -109,21 +109,33 @@ static pid_t read_pid(const char *path) {
     return 0;
 }
 
-/* 1 once something accepts on 127.0.0.1:port (up to 15 s): a python3 -m http.server started in
- * the background took more than the fixed 0.5 s the checks waited on a loaded machine, and the
- * install then failed with "connection refused" */
-static int wait_port(int port) {
+/* An HTTP server for dir on 127.0.0.1, on a port the kernel chooses (tests that run at the same
+ * time never collide); its pid goes to /tmp/test_http_pid. Returns the port once it accepts (up to
+ * 15 s: a python3 server started in the background took more than the fixed 0.5 s the checks
+ * waited on a loaded machine, and the install then failed with "connection refused"), 0 if not. */
+static int start_http_server(const char *dir) {
+    const char *port_file = "/tmp/test_http_port";
+    char cmd[1024];
+    unlink(port_file);
+    snprintf(cmd, sizeof(cmd),
+             "python3 -c 'import functools, http.server, os, sys\n"
+             "h = functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1])\n"
+             "s = http.server.ThreadingHTTPServer((\"127.0.0.1\", 0), h)\n"
+             "open(sys.argv[2] + \".tmp\", \"w\").write(str(s.server_address[1]))\n"
+             "os.rename(sys.argv[2] + \".tmp\", sys.argv[2])\n"
+             "s.serve_forever()' %s %s >/dev/null 2>&1 & echo $! > /tmp/test_http_pid", dir, port_file);
+    sh(cmd);
     for (int i = 0; i < 750; i++) {
-        int fd = socket(AF_INET, SOCK_STREAM, 0);
-        if (fd < 0) return 0;
-        struct sockaddr_in a;
-        memset(&a, 0, sizeof(a));
-        a.sin_family = AF_INET;
-        a.sin_port = htons((unsigned short)port);
-        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        int ok = connect(fd, (struct sockaddr *)&a, sizeof(a)) == 0;
-        close(fd);
-        if (ok) return 1;
+        FILE *f = fopen(port_file, "r");
+        int port = 0;
+        if (f) {
+            if (fscanf(f, "%d", &port) != 1) port = 0;
+            fclose(f);
+        }
+        if (port > 0) {
+            unlink(port_file);
+            return port; /* the server listens before it writes the file */
+        }
         usleep(20000);
     }
     return 0;
@@ -864,22 +876,26 @@ int main(void) {
                " \"entrypoint\": \"bin/drv\", \"files\": [\"manifest.json\", \"bin/drv\", \"sub/helper.sh\"]}\n", 0);
     write_file("/tmp/test_dev_src/bin/drv", "#!/bin/sh\nexec sleep 300\n", 1);
     write_file("/tmp/test_dev_src/sub/helper.sh", "#!/bin/sh\necho helper\n", 1);
-    sh("python3 -m http.server 9988 --directory /tmp/test_dev_src >/dev/null 2>&1 & echo $! > /tmp/test_http_pid");
-    assert(wait_port(9988));
+    int dev_port = start_http_server("/tmp/test_dev_src");
+    assert(dev_port > 0);
+    char url[128];
     /* a manifest over 32 KB (the download allows more) is named as such */
     sh("{ printf '{\"id\": \"big\", \"version\": \"1\", \"entrypoint\": \"bin/drv\", \"pad\": \"'; "
        "i=0; while [ $i -lt 33 ]; do printf '%01024d' 0; i=$((i+1)); done; printf '\"}'; } > /tmp/test_dev_src/big/manifest.json");
-    rc = plugin_mgr_install_dev_raw("http://127.0.0.1:9988/big/manifest.json", err, sizeof(err));
+    snprintf(url, sizeof(url), "http://127.0.0.1:%d/big/manifest.json", dev_port);
+    rc = plugin_mgr_install_dev_raw(url, err, sizeof(err));
     if (rc != -1 || !strstr(err, "larger than 32 KB")) fprintf(stderr, "dev large manifest: rc=%d err=%s\n", rc, err);
     assert(rc == -1 && strstr(err, "larger than 32 KB"));
     /* the id ha is reserved on the dev install path too */
     sh("mkdir -p /tmp/test_dev_src/ha/bin && printf '#!/bin/sh\\nexec sleep 300\\n' > /tmp/test_dev_src/ha/bin/drv && "
        "printf '{\"id\": \"ha\", \"version\": \"1\", \"entrypoint\": \"bin/drv\", \"files\": [\"manifest.json\", \"bin/drv\"]}' "
        "> /tmp/test_dev_src/ha/manifest.json");
-    rc = plugin_mgr_install_dev_raw("http://127.0.0.1:9988/ha/manifest.json", err, sizeof(err));
+    snprintf(url, sizeof(url), "http://127.0.0.1:%d/ha/manifest.json", dev_port);
+    rc = plugin_mgr_install_dev_raw(url, err, sizeof(err));
     if (rc != -1 || !strstr(err, "reserved")) fprintf(stderr, "dev ha: rc=%d err=%s\n", rc, err);
     assert(rc == -1 && strstr(err, "reserved") && access(ROOT "/plugins/ha", F_OK) != 0);
-    rc = plugin_mgr_install_dev_raw("http://127.0.0.1:9988/manifest.json", err, sizeof(err));
+    snprintf(url, sizeof(url), "http://127.0.0.1:%d/manifest.json", dev_port);
+    rc = plugin_mgr_install_dev_raw(url, err, sizeof(err));
     int rc_pull = plugin_mgr_pull("test-dev-plug", err, sizeof(err));
     sh("kill -9 $(cat /tmp/test_http_pid 2>/dev/null) 2>/dev/null; rm -f /tmp/test_http_pid");
     if (rc != 0 || rc_pull != 0) fprintf(stderr, "dev: rc=%d pull=%d err=%s\n", rc, rc_pull, err);
@@ -896,6 +912,8 @@ int main(void) {
     /* 19b. Two repositories list the same id: a pull takes the entry of the repository the
      * plugin was installed from, not the first one */
     sh("rm -rf /tmp/test_repo_srv && mkdir -p /tmp/test_repo_srv");
+    int repo_port = start_http_server("/tmp/test_repo_srv"); /* the listings below name its port */
+    assert(repo_port > 0);
     make_src("twin", "1.0.0", "exec sleep 307");
     pack("/tmp/test_repo_srv/b.tar.gz");
     make_src("twin", "9.9.9", "exec sleep 308");
@@ -908,17 +926,20 @@ int main(void) {
             snprintf(path, sizeof(path), "/tmp/test_repo_srv/%s.tar.gz", names[i]);
             file_sha(path, sha);
             snprintf(json, sizeof(json), "{\"plugins\": [{\"id\": \"twin\", \"version\": \"%s\","
-                     " \"download_url\": \"http://127.0.0.1:9990/%s.tar.gz\", \"sha256\": \"%s\"}]}\n", vers[i], names[i], sha);
+                     " \"download_url\": \"http://127.0.0.1:%d/%s.tar.gz\", \"sha256\": \"%s\"}]}\n", vers[i], repo_port, names[i], sha);
             snprintf(path, sizeof(path), "/tmp/test_repo_srv/%s.json", names[i]);
             write_file(path, json, 0);
         }
     }
-    write_file(ROOT "/config/repositories.json",
-               "[\"http://127.0.0.1:9990/a.json\", \"http://127.0.0.1:9990/b.json\"]\n", 0);
+    {
+        char repos[256];
+        snprintf(repos, sizeof(repos), "[\"http://127.0.0.1:%d/a.json\", \"http://127.0.0.1:%d/b.json\"]\n",
+                 repo_port, repo_port);
+        write_file(ROOT "/config/repositories.json", repos, 0);
+    }
     unlink(RUN "/marketplace_cache.json");
-    sh("python3 -m http.server 9990 --directory /tmp/test_repo_srv >/dev/null 2>&1 & echo $! > /tmp/test_http_pid");
-    assert(wait_port(9990));
-    int rc_twin = plugin_mgr_install_from_url("http://127.0.0.1:9990/b.tar.gz", NULL, err, sizeof(err));
+    snprintf(url, sizeof(url), "http://127.0.0.1:%d/b.tar.gz", repo_port);
+    int rc_twin = plugin_mgr_install_from_url(url, NULL, err, sizeof(err));
     int had_b = manifest_has("twin", "1.0.0");
     int rc_twin_pull = plugin_mgr_pull("twin", err, sizeof(err));
     sh("kill -9 $(cat /tmp/test_http_pid 2>/dev/null) 2>/dev/null; rm -f /tmp/test_http_pid; rm -rf /tmp/test_repo_srv");
@@ -954,11 +975,11 @@ int main(void) {
     sh("rm -rf /tmp/test_sha_srv && mkdir -p /tmp/test_sha_srv && cp /tmp/test_mock_plug.tar.gz /tmp/test_sha_srv/p.tar.gz");
     char good_sha[65];
     file_sha("/tmp/test_sha_srv/p.tar.gz", good_sha);
-    sh("python3 -m http.server 9989 --directory /tmp/test_sha_srv >/dev/null 2>&1 & echo $! > /tmp/test_http_pid");
-    assert(wait_port(9989));
-    rc = plugin_mgr_install_from_url("http://127.0.0.1:9989/p.tar.gz",
-                                     "0000000000000000000000000000000000000000000000000000000000000000", err, sizeof(err));
-    int rc_good = plugin_mgr_install_from_url("http://127.0.0.1:9989/p.tar.gz", good_sha, err, sizeof(err));
+    int sha_port = start_http_server("/tmp/test_sha_srv");
+    assert(sha_port > 0);
+    snprintf(url, sizeof(url), "http://127.0.0.1:%d/p.tar.gz", sha_port);
+    rc = plugin_mgr_install_from_url(url, "0000000000000000000000000000000000000000000000000000000000000000", err, sizeof(err));
+    int rc_good = plugin_mgr_install_from_url(url, good_sha, err, sizeof(err));
     int rc_down = plugin_mgr_install_from_url("http://127.0.0.1:9/none.tar.gz", good_sha, err, sizeof(err));
     sh("kill -9 $(cat /tmp/test_http_pid 2>/dev/null) 2>/dev/null; rm -f /tmp/test_http_pid; rm -rf /tmp/test_sha_srv");
     assert(rc == -1);

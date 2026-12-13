@@ -75,44 +75,53 @@ int rf_keymap_layer_set(uint8_t slot, int on, const char *name) { (void)slot; (v
 
 int main(void) {
     pthread_t th;
+    /* the product's listener (rf_api_listen), on a port the kernel chooses instead of RF_API_PORT:
+     * tests that run at the same time never collide */
+    static int api_fd;
+    api_fd = rf_api_listen(0);
+    struct sockaddr_in bound;
+    socklen_t bound_len = sizeof(bound);
+    if (api_fd < 0 || getsockname(api_fd, (struct sockaddr *)&bound, &bound_len) != 0) {
+        fprintf(stderr, "FAIL: rf_api_listen: %s\n", strerror(errno));
+        return 1;
+    }
+    int port = ntohs(bound.sin_port);
     printf("[-] Starting api_server_worker thread...\n");
-    if (pthread_create(&th, NULL, api_server_worker, NULL) != 0) {
+    if (pthread_create(&th, NULL, api_server_worker, &api_fd) != 0) {
         perror("pthread_create");
         return 1;
     }
 
-    usleep(100000); /* 100ms for server to bind and listen */
-
-    /* 1. Verify loopback connection (127.0.0.1:8092) succeeds */
+    /* 1. Verify loopback connection (127.0.0.1:port) succeeds */
     int s_loop = socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in sin_loop;
     memset(&sin_loop, 0, sizeof(sin_loop));
     sin_loop.sin_family = AF_INET;
-    sin_loop.sin_port = htons(RF_API_PORT);
+    sin_loop.sin_port = htons((uint16_t)port);
     sin_loop.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
 
     int rc = connect(s_loop, (struct sockaddr *)&sin_loop, sizeof(sin_loop));
     if (rc != 0) {
-        fprintf(stderr, "FAIL: Unable to connect to loopback 127.0.0.1:%d: %s\n", RF_API_PORT, strerror(errno));
+        fprintf(stderr, "FAIL: Unable to connect to loopback 127.0.0.1:%d: %s\n", port, strerror(errno));
         return 1;
     }
-    printf("[+] PASS: Successfully connected to 127.0.0.1:%d\n", RF_API_PORT);
+    printf("[+] PASS: Successfully connected to 127.0.0.1:%d\n", port);
     close(s_loop);
 
-    /* 2. Verify binding to another IP on port 8092 succeeds because 8092 is NOT bound to INADDR_ANY (0.0.0.0) */
+    /* 2. Verify binding to another IP on the same port succeeds because it is NOT bound to INADDR_ANY (0.0.0.0) */
     int s_bind_test = socket(AF_INET, SOCK_STREAM, 0);
     struct sockaddr_in sin_bind;
     memset(&sin_bind, 0, sizeof(sin_bind));
     sin_bind.sin_family = AF_INET;
-    sin_bind.sin_port = htons(RF_API_PORT);
+    sin_bind.sin_port = htons((uint16_t)port);
     inet_pton(AF_INET, "127.0.0.2", &sin_bind.sin_addr);
 
     int bind_rc = bind(s_bind_test, (struct sockaddr *)&sin_bind, sizeof(sin_bind));
     if (bind_rc != 0) {
-        fprintf(stderr, "FAIL: Port 8092 is bound to wildcard INADDR_ANY (bind to 127.0.0.2 failed: %s)\n", strerror(errno));
+        fprintf(stderr, "FAIL: Port %d is bound to wildcard INADDR_ANY (bind to 127.0.0.2 failed: %s)\n", port, strerror(errno));
         return 1;
     }
-    printf("[+] PASS: Successfully verified 8092 is NOT bound to INADDR_ANY (127.0.0.2 bind succeeded)\n");
+    printf("[+] PASS: Successfully verified port %d is NOT bound to INADDR_ANY (127.0.0.2 bind succeeded)\n", port);
     close(s_bind_test);
 
     g_running = false;

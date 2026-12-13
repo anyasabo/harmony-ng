@@ -1,8 +1,8 @@
 /*
  * hub_ntp.c steps the clock by more than an hour only when two servers agree.
  *
- * Fake SNTP servers answer on 127.0.0.11-15 (ports 9261-9265, any free port when one is busy),
- * each with its own time; the
+ * Fake SNTP servers answer on 127.0.0.11-15 (on ports the kernel chose), each with its own
+ * time; the
  * server names hub_ntp.c asks are resolved to them (getaddrinfo is replaced below; an unmapped
  * name fails at once). The Hub's clock is a fake too: gettimeofday() and settimeofday() are
  * replaced, so "the clock is not set" (1970) and the steps can be checked without root.
@@ -139,19 +139,16 @@ static void *servers(void *arg) {
 
 static int open_server(int i) {
     int fd = socket(AF_INET, SOCK_DGRAM, 0);
-    int one = 1;
-    setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
     struct sockaddr_in sa;
     memset(&sa, 0, sizeof(sa));
     sa.sin_family = AF_INET;
-    sa.sin_port = htons((uint16_t)(9261 + i));
+    /* the kernel chooses: tests that run at the same time never collide (no SO_REUSEADDR: with it,
+     * a port 0 bind can get the port of another such UDP socket, see hub_ssdp.c) */
+    sa.sin_port = 0;
     sa.sin_addr.s_addr = htonl(0x7F00000BU + (uint32_t)i);
     if (bind(fd, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
-        sa.sin_port = 0; /* the test's port is busy: any free one */
-        if (bind(fd, (struct sockaddr *)&sa, sizeof(sa)) != 0) {
-            perror("bind");
-            exit(2);
-        }
+        perror("bind");
+        exit(2);
     }
     socklen_t l = sizeof(sa);
     getsockname(fd, (struct sockaddr *)&sa, &l);

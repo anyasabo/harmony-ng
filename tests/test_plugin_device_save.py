@@ -23,8 +23,6 @@ import urllib.parse
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from hub_harness import HubHarness
 
-PORT = 8945
-PORT_NOAUTH = 8946
 failed = 0
 # Authentication on: plugin installs need it. 127.0.0.1 is trusted as admin, so the requests
 # below need no credentials.
@@ -63,7 +61,10 @@ def check_min_version_and_next(hub, repo_dir):
     newer Harmony-NG: the newest one this Hub meets stands in for the entry, the others are left
     out. A top level this Hub cannot run, without a next release it can, is incompatible; a
     minimum that is not a version string is refused"""
-    base = "http://127.0.0.1:9994"
+    # the repository's HTTP server on a port the kernel chooses: the entries below name it
+    handler = lambda *args, **kwargs: http.server.SimpleHTTPRequestHandler(*args, directory=repo_dir, **kwargs)
+    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    base = "http://127.0.0.1:%d" % httpd.server_address[1]
     v4_sha = plugin_archive(os.path.join(repo_dir, "nx-1.3.0.tar.gz"), "nx", "1.3.0", "99.0.0")
     v3_sha = plugin_archive(os.path.join(repo_dir, "nx-1.2.0.tar.gz"), "nx", "1.2.0")
     met_sha = plugin_archive(os.path.join(repo_dir, "met-1.4.0.tar.gz"), "met", "1.4.0", "0.0.1")
@@ -91,9 +92,6 @@ def check_min_version_and_next(hub, repo_dir):
     ]}
     with open(os.path.join(repo_dir, "repository.json"), "w") as f:
         json.dump(repo, f)
-    handler = lambda *args, **kwargs: http.server.SimpleHTTPRequestHandler(*args, directory=repo_dir, **kwargs)
-    socketserver.TCPServer.allow_reuse_address = True
-    httpd = socketserver.TCPServer(("127.0.0.1", 9994), handler)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     time.sleep(0.2)
     try:
@@ -137,7 +135,7 @@ def main():
     print("[-] Running Plugin Device Save & Architecture Tests...")
 
     # Authentication off (the default): installs, pulls and repository changes are refused
-    with HubHarness(port=PORT_NOAUTH) as hub:
+    with HubHarness() as hub:
         for path, body in (("/api/plugins/install", {"url": "http://127.0.0.1:9/p.tar.gz", "sha256": "0" * 64}),
                            ("/api/plugins/pull", {"id": "x"}),
                            ("/api/plugins/repositories", {"action": "add", "url": "https://example.com/r.json"})):
@@ -146,7 +144,7 @@ def main():
         st, _ = hub.http_get("/api/plugins")
         check(st == 200, "GET /api/plugins still answers while auth is off")
 
-    with HubHarness(port=PORT, extra_config_files={"users.json": USERS, "repositories.json": []}) as hub:
+    with HubHarness(extra_config_files={"users.json": USERS, "repositories.json": []}) as hub:
         # Create mock installed plugin 'philips-hue'
         plug_dir = os.path.join(hub.data_dir, "plugins", "philips-hue")
         os.makedirs(plug_dir, exist_ok=True)
@@ -435,14 +433,13 @@ def main():
 
         # Serve mock_repo_dir via local HTTP server
         handler = lambda *args, **kwargs: http.server.SimpleHTTPRequestHandler(*args, directory=mock_repo_dir, **kwargs)
-        socketserver.TCPServer.allow_reuse_address = True
-        httpd = socketserver.TCPServer(("127.0.0.1", 9993), handler)
+        httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
         http_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
         http_thread.start()
         time.sleep(0.2)
 
         try:
-            dev_url = "http://127.0.0.1:9993/manifest.json"
+            dev_url = "http://127.0.0.1:%d/manifest.json" % httpd.server_address[1]
             st, inst_res = hub.http_post("/api/plugins/install", {"url": dev_url, "dev": True})
             check(st == 200 and inst_res.get("ok") is True, "Dev direct file download succeeds")
 

@@ -2,12 +2,14 @@
  * matched routes by prefix: a slot that was not "slot=1" or "slot=2" in the query (slot=3, a JSON
  * body, a typing error) meant "every remote" for unpair, "GET /api/rf/pairing-state" started
  * pairing, and the POST /api/rf/stop-pair both web UIs send got the status object. Runs the real
- * hub_rf sources (main renamed) with the RF API on a test port and /dev/rfspi a socket pair. */
+ * hub_rf sources (main renamed) with the RF API on a port the kernel chose and /dev/rfspi a socket
+ * pair. */
 #undef main
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <errno.h>
 #include <pthread.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -20,11 +22,28 @@
 static int s_failures;
 #define CHECK(cond, ...) do { if (!(cond)) { printf("  [FAIL] " __VA_ARGS__); printf("\n"); s_failures++; } } while (0)
 
+/* The RF API on a port the kernel chose (rf_api_listen(0)): tests that run at the same time never
+ * collide */
+static int s_api_fd = -1;
+static int s_api_port;
+
+static void api_start(pthread_t *th) {
+    s_api_fd = rf_api_listen(0);
+    struct sockaddr_in a;
+    socklen_t len = sizeof(a);
+    if (s_api_fd < 0 || getsockname(s_api_fd, (struct sockaddr *)&a, &len) != 0) {
+        printf("  [FAIL] no RF API socket: %s\n", strerror(errno));
+        exit(1);
+    }
+    s_api_port = ntohs(a.sin_port);
+    pthread_create(th, NULL, api_server_worker, &s_api_fd);
+}
+
 /* The status of the answer; its body goes to body (when given) */
 static int api_body(const char *req, char *body, size_t body_len) {
     if (body && body_len) body[0] = '\0';
     int s = socket(AF_INET, SOCK_STREAM, 0);
-    struct sockaddr_in sin = { .sin_family = AF_INET, .sin_port = htons(RF_API_PORT) };
+    struct sockaddr_in sin = { .sin_family = AF_INET, .sin_port = htons((uint16_t)s_api_port) };
     sin.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     for (int i = 0; i < 50 && connect(s, (struct sockaddr *)&sin, sizeof(sin)) != 0; i++) {
         close(s);
@@ -60,7 +79,7 @@ int main(void) {
     g_rf_fd = sv[0];
     pair_both();
     pthread_t th;
-    pthread_create(&th, NULL, api_server_worker, NULL);
+    api_start(&th);
 
     int st = api("POST /api/rf/unpair?slot=7 HTTP/1.1\r\nHost: x\r\n\r\n");
     CHECK(st == 400 && g_paired_remotes[0].active && g_paired_remotes[1].active,

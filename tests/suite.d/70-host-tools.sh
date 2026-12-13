@@ -10,7 +10,7 @@ python3 "$SCRIPT_DIR/test_remote_tools_options.py"
 python3 "$SCRIPT_DIR/test_bootstrap_serial.py"
 # tools/usb_state.py picks the remote's network adapter by its USB ids (not a phone or a dongle)
 python3 "$SCRIPT_DIR/test_usb_state_adapter.py"
-# tools/unbrick_recovery/serve_dropbear.py serves only the Hub (loopback, port 9220)
+# tools/unbrick_recovery/serve_dropbear.py serves only the Hub (loopback)
 python3 "$SCRIPT_DIR/test_serve_dropbear.py"
 # build/build_btstack.sh applies btstack.patch to a clean clone (toy git repository)
 sh "$SCRIPT_DIR/test_build_btstack_patch.sh"

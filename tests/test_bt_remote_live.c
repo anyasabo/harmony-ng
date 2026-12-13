@@ -6,7 +6,10 @@
  *
  * hub_daemon is a listener on 127.0.0.1:DAEMON_PORT here that keeps every request body. */
 #define TEST_DIR "/tmp/hng_bt_remote_live_test"
-#define DAEMON_PORT 9689
+/* hub_daemon's port: the port the kernel chose for the test's listener (the hub_btstack sources
+ * read DAEMON_PORT at each connect); 1 (nothing listens, as bt_fake_btstack.h) until it opens */
+static int s_daemon_port = 1;
+#define DAEMON_PORT s_daemon_port
 #define BT_FAKE_WITH_REMOTE
 #include "bt_fake_btstack.h"
 
@@ -102,12 +105,15 @@ int main(void) {
     struct sockaddr_in a;
     memset(&a, 0, sizeof(a));
     a.sin_family = AF_INET;
-    a.sin_port = htons(DAEMON_PORT);
+    a.sin_port = 0; /* the kernel chooses: tests that run at the same time never collide */
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (bind(s_listen_fd, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(s_listen_fd, 8) != 0) {
-        printf("[-] FAIL: cannot listen on %d\n", DAEMON_PORT);
+    socklen_t alen = sizeof(a);
+    if (bind(s_listen_fd, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(s_listen_fd, 8) != 0 ||
+        getsockname(s_listen_fd, (struct sockaddr *)&a, &alen) != 0) {
+        printf("[-] FAIL: cannot listen: %s\n", strerror(errno));
         return 1;
     }
+    s_daemon_port = ntohs(a.sin_port);
     pthread_t th;
     pthread_create(&th, NULL, listener, NULL);
 

@@ -1,5 +1,5 @@
 /* hub_rf threads and radio I/O, run through the real hub_rf sources (main renamed, /dev/rfspi a
- * socket pair, /data under HARMONY_MOCK_DIR, the RF API on a test port):
+ * socket pair, /data under HARMONY_MOCK_DIR, the RF API on a port the kernel chose):
  * - every battery report made the radio's receive thread open a blocking connection to hub_daemon
  *   for a route hub_daemon does not have; the receive thread must not connect anywhere
  * - a /dev/rfspi that returns an error on every read was logged ten times a second for ever;
@@ -54,10 +54,27 @@ static uint64_t now_ms(void) {
     return (uint64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
+/* The RF API on a port the kernel chose (rf_api_listen(0)): tests that run at the same time never
+ * collide */
+static int s_api_fd = -1;
+static int s_api_port;
+
+static void api_start(pthread_t *th) {
+    s_api_fd = rf_api_listen(0);
+    struct sockaddr_in a;
+    socklen_t len = sizeof(a);
+    if (s_api_fd < 0 || getsockname(s_api_fd, (struct sockaddr *)&a, &len) != 0) {
+        printf("  [FAIL] no RF API socket: %s\n", strerror(errno));
+        exit(1);
+    }
+    s_api_port = ntohs(a.sin_port);
+    pthread_create(th, NULL, api_server_worker, &s_api_fd);
+}
+
 /* One request to the RF API; returns the time to the first byte of the answer, -1 on error */
 static long api_request(const char *req, char *resp, size_t resp_sz) {
     int s = socket(AF_INET, SOCK_STREAM, 0);
-    struct sockaddr_in sin = { .sin_family = AF_INET, .sin_port = htons(RF_API_PORT) };
+    struct sockaddr_in sin = { .sin_family = AF_INET, .sin_port = htons((uint16_t)s_api_port) };
     sin.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     for (int i = 0; i < 50 && connect(s, (struct sockaddr *)&sin, sizeof(sin)) != 0; i++) {
         close(s);
@@ -116,7 +133,7 @@ int main(void) {
     FILE *ic = fopen("/data/harmony/custom_icons/activity_ic1.png", "wb");
     if (ic) { for (int i = 0; i < 300; i++) fputc(i & 0xFF, ic); fclose(ic); }
     pthread_t api;
-    pthread_create(&api, NULL, api_server_worker, NULL);
+    api_start(&api);
     char resp[512];
     long dt = api_request("POST /api/rf/push-icon?id=ic1&type=activity&slot=1 HTTP/1.1\r\nHost: x\r\n\r\n", resp, sizeof(resp));
     CHECK(dt >= 0 && dt < 1000, "push-icon answered after %ld ms (the transfer to a sleeping remote takes 2.4 s)", dt);

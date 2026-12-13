@@ -18,7 +18,10 @@
  *   - {"ok": true} with a space after the colon is taken (it was no answer)
  *   - at most 8 links wait; a 9th replaces the newest waiting one */
 #define TEST_DIR "/tmp/hng_bt_link_test"
-#define DAEMON_PORT 9241
+/* hub_daemon's port: the port the kernel chose for the test's listener (the hub_btstack sources
+ * read DAEMON_PORT at each connect); 1 (nothing listens, as bt_fake_btstack.h) until it opens */
+static int s_daemon_port = 1;
+#define DAEMON_PORT s_daemon_port
 #include "bt_fake_btstack.h"
 
 #include <poll.h>
@@ -93,14 +96,17 @@ static int listen_daemon(void) {
     struct sockaddr_in sin;
     memset(&sin, 0, sizeof(sin));
     sin.sin_family = AF_INET;
-    sin.sin_port = htons(DAEMON_PORT);
+    sin.sin_port = 0; /* the kernel chooses: tests that run at the same time never collide */
     sin.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    if (bind(s, (struct sockaddr *)&sin, sizeof(sin)) != 0 || listen(s, 4) != 0) {
-        printf("[-] FAIL: cannot listen on port %d: %s\n", DAEMON_PORT, strerror(errno));
+    socklen_t len = sizeof(sin);
+    if (bind(s, (struct sockaddr *)&sin, sizeof(sin)) != 0 || listen(s, 4) != 0 ||
+        getsockname(s, (struct sockaddr *)&sin, &len) != 0) {
+        printf("[-] FAIL: cannot listen: %s\n", strerror(errno));
         s_fail = 1;
         close(s);
         return -1;
     }
+    s_daemon_port = ntohs(sin.sin_port);
     return s;
 }
 

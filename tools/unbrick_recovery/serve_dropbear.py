@@ -46,14 +46,15 @@ def get_local_ip():
 
 def serve(data, bind, port, hub=None, log=print, ready=None):
     """Send data to one client and return its address. With hub set, connections from any
-    other address are closed without data and the server keeps waiting."""
+    other address are closed without data and the server keeps waiting. ready(port) is called
+    once the server listens, with the port it listens on (port 0: the kernel chose it)."""
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
         server.bind((bind, port))
         server.listen(4)
         if ready:
-            ready()
+            ready(server.getsockname()[1])
         log("Waiting for Hub to connect...")
         while True:
             conn, addr = server.accept()

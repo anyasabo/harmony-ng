@@ -12,7 +12,6 @@
  *   - a forget right after a restart is not undone by the restore of the hosts connected before
  *   - a wrong address does nothing; "forget" alone still forgets the BLE remote */
 #define TEST_DIR "/tmp/hng_bt_forget_test"
-#define DAEMON_PORT 9244 /* nothing listens: device links wait */
 #include "bt_fake_btstack.h"
 
 #include "../payload/source/hub_btstack/bt_state.c"

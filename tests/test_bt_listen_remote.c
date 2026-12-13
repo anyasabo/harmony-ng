@@ -19,7 +19,6 @@
  * bt_main.c is not built here: report_from_pinned() plays the end of its advertising report
  * handler (~239), and remote_ready() the places that set APP_READY (bt_main.c, bt_remote.c). */
 #define TEST_DIR "/tmp/hng_bt_listen_remote_test"
-#define DAEMON_PORT 9621 /* nothing listens */
 #define BT_FAKE_REAL_LISTEN_ADV
 #include "bt_fake_btstack.h"
 
