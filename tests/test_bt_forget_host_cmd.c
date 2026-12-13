@@ -11,9 +11,10 @@
  *     open at once (BTstack), which used to start a new 25-attempt reconnect loop to it
  *   - a forget right after a restart is not undone by the restore of the hosts connected before
  *   - a wrong address does nothing; "forget" alone still forgets the BLE remote */
-#define TEST_DIR "/tmp/hng_bt_forget_test"
+#define TEST_DIR "." /* relative to the test folder: see test_enter_tmpdir() in test_tmpdir.h */
 #define DAEMON_PORT 9244 /* nothing listens: device links wait */
 #include "bt_fake_btstack.h"
+#include "test_tmpdir.h"
 
 #include "../payload/source/hub_btstack/bt_state.c"
 #include "../payload/source/hub_btstack/bt_hid.c"
@@ -87,7 +88,11 @@ static void setup_hosts(void) {
 }
 
 int main(void) {
-    if (system("rm -rf " TEST_DIR " && mkdir -p " TEST_DIR) != 0) return 1;
+    char dir[256];
+    if (test_enter_tmpdir(dir, sizeof(dir), "bt_forget") != 0) {
+        perror("test folder");
+        return 1;
+    }
 
     printf("[-] forget a connected host\n");
     setup_hosts();
@@ -192,7 +197,10 @@ int main(void) {
     stop_host_reconnect();
     rq_clear();
 
-    if (system("rm -rf " TEST_DIR) != 0) return 1;
+    if (test_leave_tmpdir(dir) != 0) {
+        perror(dir);
+        return 1;
+    }
     if (s_fail) return 1;
     printf("[+] test_bt_forget_host_cmd: hub_btstack forgets a classic host\n");
     return 0;

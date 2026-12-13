@@ -17,9 +17,10 @@
  *     and starts its own pause at 1 s (it waited for the dropped link's pause, up to 60 s)
  *   - {"ok": true} with a space after the colon is taken (it was no answer)
  *   - at most 8 links wait; a 9th replaces the newest waiting one */
-#define TEST_DIR "/tmp/hng_bt_link_test"
+#define TEST_DIR "." /* relative to the test folder: see test_enter_tmpdir() in test_tmpdir.h */
 #define DAEMON_PORT 9241
 #include "bt_fake_btstack.h"
+#include "test_tmpdir.h"
 
 #include <poll.h>
 
@@ -161,7 +162,11 @@ static bool has_request(int ls) {
 #define BUSY_ANSWER "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 
 int main(void) {
-    if (system("rm -rf " TEST_DIR " && mkdir -p " TEST_DIR) != 0) return 1;
+    char dir[256];
+    if (test_enter_tmpdir(dir, sizeof(dir), "bt_link_retry") != 0) {
+        perror("test folder");
+        return 1;
+    }
     memset(g_hosts, 0, sizeof(g_hosts));
     for (int i = 0; i < MAX_HOST_CONNS; i++) g_hosts[i].acl_handle = HCI_CON_HANDLE_INVALID;
     char req[1024];
@@ -319,7 +324,10 @@ int main(void) {
     CHECK(got && strstr(req, "\"deviceId\":\"4\"") && pending_links() == 0, "and sent when hub_daemon answers");
     close(ls);
 
-    if (system("rm -rf " TEST_DIR) != 0) return 1;
+    if (test_leave_tmpdir(dir) != 0) {
+        perror(dir);
+        return 1;
+    }
     if (s_fail) return 1;
     printf("[+] test_bt_link_retry: device links wait for hub_daemon instead of being written behind its back\n");
     return 0;
