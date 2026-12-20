@@ -16,7 +16,8 @@ it is numbered; nothing it reads from the tree to build is executed (git show on
      commit given, which must be the head of that branch of this repository.
   4. The tree must have the feature (payload/source/ota_channel.h and build/ci_build_all.sh: a
      build without them could never leave the development channel), the Linux 6.18 system
-     (build/build_kernel6.sh), and main's payload/source/ota_keys.h byte for byte.
+     (build/build_kernel6.sh), .python-version (the build job's Python) and main's
+     payload/source/ota_keys.h byte for byte.
   5. version = <base>.<run number> (github.run_number: monotonic for this workflow file; do not
      rename it), channel = nightly | pr:<N> | branch:<folder>. The platform is not
      decided here: the build names it (build/output/platform) and the publisher checks it.
@@ -41,7 +42,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # letter or a digit, no "..".
 BRANCH_FOLDER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
-REQUIRED_FILES = ("payload/source/ota_channel.h", "build/ci_build_all.sh", "build/build_kernel6.sh")
+REQUIRED_FILES = ("payload/source/ota_channel.h", "build/ci_build_all.sh", "build/build_kernel6.sh", ".python-version")
 KEYS_FILE = "payload/source/ota_keys.h"
 
 
@@ -102,6 +103,11 @@ def check_tree(show, main_keys_text: str) -> None:
     """show(path) -> the file's text at the commit to build, or None when it is not there"""
     for path in REQUIRED_FILES:
         if show(path) is None:
+            if path == ".python-version":
+                # the build job's setup-python reads it (python-version-file): without it the job
+                # would stop later, with no word about the cause
+                raise PlanError("the tree has no .python-version (the Python version of the build): "
+                                "merge or rebase it on main first")
             if path == "build/build_kernel6.sh":
                 raise PlanError("the tree has no Linux 6.18 system (build/build_kernel6.sh): development builds "
                                 "are for v4 Hubs only")

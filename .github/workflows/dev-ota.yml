@@ -89,7 +89,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version-file: .python-version
       - name: Resolve and pin the build
         id: plan
         env:
@@ -138,7 +138,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version-file: .python-version
       - name: Set up Node.js (no cache)
         uses: actions/setup-node@v7
         with:
@@ -280,7 +280,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version-file: .python-version
       # The key of every attempt of this run: "Re-run failed jobs" runs this job as a later attempt
       # without running the build job again, so the attempt the build job saved under is not this
       # job's (the list call takes a prefix)
@@ -357,7 +357,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version-file: .python-version
       # pipefail: a failed listing must stop the job, never hand the retention an empty list
       - name: Open pull requests and branches (retention)
         shell: bash

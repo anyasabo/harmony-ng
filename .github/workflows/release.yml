@@ -64,7 +64,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version-file: .python-version
       - name: Update Curated CA Certificate Bundle
         id: ca_bundle
         run: |
@@ -149,7 +149,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version-file: .python-version
       - name: Sync Version
         run: python scripts/bump_version.py --version ${{ needs.prepare-version.outputs.version }}
       - name: Set up Node.js
@@ -208,7 +208,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version-file: .python-version
       - name: Sync Version
         run: python scripts/bump_version.py --version ${{ needs.prepare-version.outputs.version }}
       - name: Cache Bootlin ARM Toolchain
@@ -303,7 +303,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version-file: .python-version
       - name: Sync Version
         run: python scripts/bump_version.py --version ${{ needs.prepare-version.outputs.version }}
       - name: Cache Bootlin MIPS Toolchain
@@ -394,7 +394,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version-file: .python-version
       - name: Sync Version
         run: python scripts/bump_version.py --version ${{ needs.prepare-version.outputs.version }}
       - name: Cache Bootlin MIPS Toolchains
@@ -473,7 +473,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version-file: .python-version
       - name: Sync Version
         run: python scripts/bump_version.py --version ${{ needs.prepare-version.outputs.version }}
       - name: Set up JDK 21

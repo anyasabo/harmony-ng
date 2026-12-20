@@ -515,7 +515,7 @@ For changes to C code, CI also runs the C tests under sanitizers and a static an
 
 The firmware tests need some Python packages. [uv](https://docs.astral.sh/uv/) installs Python and these packages into `.venv` at the first `uv run`. The versions are in `uv.lock`, the same ones as in CI. The host tools tests need only the standard library. Without uv, `python -m pip install --group test` (pip 25.1 or newer) installs the packages of `pyproject.toml`, but not the versions of `uv.lock`.
 
-CI runs both test suites on Python 3.13 against mock hardware; neither needs a Hub or a remote.
+CI runs both test suites on the Python version of `.python-version`, against mock hardware; neither needs a Hub or a remote.
 
 The web app and the legacy web UI come in eight languages; see [`docs/TRANSLATIONS.md`](docs/TRANSLATIONS.md) for how texts are translated and how to check them.
 

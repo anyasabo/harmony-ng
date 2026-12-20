@@ -60,7 +60,7 @@ def tree(files: dict[str, str]):
 
 
 FEATURE_TREE = {"payload/source/ota_channel.h": "x", "build/ci_build_all.sh": "x", "build/build_kernel6.sh": "x",
-                "payload/source/ota_keys.h": KEYS_WITH_DEV}
+                ".python-version": "3.13\n", "payload/source/ota_keys.h": KEYS_WITH_DEV}
 
 
 class Plan(unittest.TestCase):
@@ -111,7 +111,7 @@ class Plan(unittest.TestCase):
 
     def test_tree_checks(self):
         for missing, why in (("payload/source/ota_channel.h", "predates"), ("build/ci_build_all.sh", "predates"),
-                             ("build/build_kernel6.sh", "6.18")):
+                             ("build/build_kernel6.sh", "6.18"), (".python-version", r"\.python-version")):
             t = dict(FEATURE_TREE)
             del t[missing]
             with self.assertRaisesRegex(plan.PlanError, why):

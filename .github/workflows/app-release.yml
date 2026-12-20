@@ -29,7 +29,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version-file: .python-version
       - name: The tag fits the version in the tree, on a commit of main
         id: check
         run: python scripts/app_release.py check "$GITHUB_REF_NAME"
@@ -61,7 +61,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: '3.13'
+          python-version-file: .python-version
       - name: Download the web app the checks built
         if: needs.plan.outputs.component == 'ui'
         uses: actions/download-artifact@v8
