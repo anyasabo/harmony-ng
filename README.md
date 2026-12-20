@@ -507,12 +507,13 @@ Options: `--ui legacy|new` (the web UI at `/index.html`: `android-app/`, the def
 ### Running the tests
 
 ```bash
-python -m pip install pyyaml aioharmony==1.0.8
-bash tests/run_mock_suite.sh  # firmware tests
-./tests/run_host_tools.sh     # host tools tests
+uv run bash tests/run_mock_suite.sh  # firmware tests
+./tests/run_host_tools.sh            # host tools tests
 ```
 
 For changes to C code, CI also runs the C tests under sanitizers and a static analysis; [`tests/suite.d/README.md`](tests/suite.d/README.md#sanitizers-and-static-analysis) says how to run them locally.
+
+The firmware tests need some Python packages. [uv](https://docs.astral.sh/uv/) installs Python and these packages into `.venv` at the first `uv run`. The versions are in `uv.lock`, the same ones as in CI. The host tools tests need only the standard library. Without uv, `python -m pip install --group test` (pip 25.1 or newer) installs the packages of `pyproject.toml`, but not the versions of `uv.lock`.
 
 CI runs both test suites on Python 3.13 against mock hardware; neither needs a Hub or a remote.
 

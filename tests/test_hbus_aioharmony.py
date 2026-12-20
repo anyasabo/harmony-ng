@@ -4,7 +4,7 @@ The Logitech protocol shim driven by the real aioharmony package (the one Home A
 harmony integration uses, pinned 1.0.8): connect (TCP probe, provisioning, WebSocket, config,
 digest, discovery), hub id and name, activities, start_activity with its completion, callbacks,
 send_commands, change_channel, sync, power_off, and a switch made elsewhere reaching the client.
-Skipped when aioharmony is not installed (CI installs it; locally: pip install aioharmony==1.0.8).
+Skipped when aioharmony is not installed (CI installs it; locally: uv sync, see the README).
 """
 
 import asyncio

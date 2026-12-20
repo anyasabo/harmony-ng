@@ -1,0 +1,22 @@
+# The Python of this repository. The host tools (build/, tools/, remote/) need only the standard
+# library. The firmware tests (tests/run_mock_suite.sh) need the "test" group. uv.lock pins every
+# package, and CI installs with `uv sync --locked`, which fails when uv.lock does not match this file.
+[project]
+name = "harmony-ng"
+version = "0"
+requires-python = ">=3.13"
+dependencies = []
+
+[dependency-groups]
+test = [
+    # docs/openapi.yaml validation and the workflow checks
+    "pyyaml>=6.0.3",
+    # the Logitech shim test (tests/test_hbus_aioharmony.py): the version of Home Assistant's core
+    # harmony integration (docs/API.md)
+    "aioharmony==1.0.8",
+]
+
+[tool.uv]
+# not a package: uv sync installs only the dependencies
+package = false
+default-groups = ["test"]

@@ -62,3 +62,6 @@ build/*.json
 .projectmem/watch.log
 .projectmem/structure.json
 /CLAUDE.md
+
+# uv sync (pyproject.toml, uv.lock)
+.venv/
