@@ -45,7 +45,12 @@ if [ -n "$SUITE_GROUP" ] || [ -n "$SUITE_GROUPS" ]; then
     [ -n "$group_files" ] || { echo "[-] group $SUITE_GROUP of $SUITE_GROUPS has no test files"; exit 1; }
 fi
 parts_run=0
-for suite_part in "$SCRIPT_DIR"/suite.d/*.sh; do
+# The files in C order, as tests/suite_groups.sh deals them: a glob sorts by the locale, and many
+# desktop locales put "10-ab" before "10-a". The list is read first, so a test that reads stdin
+# cannot take it.
+suite_parts=()
+while IFS= read -r suite_part; do suite_parts+=("$suite_part"); done < <(printf '%s\n' "$SCRIPT_DIR"/suite.d/*.sh | LC_ALL=C sort)
+for suite_part in "${suite_parts[@]}"; do
     [ -e "$suite_part" ] || continue
     part_name=$(basename "$suite_part" .sh)
     case "$part_name" in *host-tools*) continue ;; esac
@@ -60,6 +65,8 @@ for suite_part in "$SCRIPT_DIR"/suite.d/*.sh; do
     parts_run=$((parts_run + 1))
     . "$suite_part"
 done
+# no file ran: a pass would prove nothing (set -e does not see a failed sort in the list above)
+[ "$parts_run" -gt 0 ] || { echo "[-] no test group file ran from tests/suite.d"; exit 1; }
 if [ -n "$SUITE_GROUP" ] && [ "$parts_run" -ne "$(printf '%s\n' "$group_files" | wc -l)" ]; then
     echo "[-] group $SUITE_GROUP of $SUITE_GROUPS: $parts_run test files ran, not the ones tests/suite_groups.sh names"; exit 1
 fi

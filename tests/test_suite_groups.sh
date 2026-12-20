@@ -72,6 +72,22 @@ rm -f "$ran"; SUITE_GROUP=2 SUITE_GROUPS=2 bash "$work/run/tests/run_mock_suite.
 if [ "$rc1" -eq 0 ] && [ "$rc2" -eq 0 ] && [ "$r1" = "10-a 30-c " ] && [ "$r2" = "10-ab 20-b " ]; then ok "run_mock_suite.sh runs the files of its group"; else bad "run_mock_suite.sh ran '$r1' ($rc1) / '$r2' ($rc2)"; fi
 rm -f "$ran"; env -u SUITE_GROUP -u SUITE_GROUPS bash "$work/run/tests/run_mock_suite.sh" >/dev/null 2>&1; rc=$?; r=$(tr '\n' ' ' < "$ran" 2>/dev/null)
 if [ "$rc" -eq 0 ] && [ "$r" = "10-a 10-ab 20-b 30-c " ]; then ok "run_mock_suite.sh without a group runs every file"; else bad "run_mock_suite.sh without a group ran '$r' ($rc)"; fi
+# The same order in a locale that sorts "10-ab" before "10-a" (it skips the "-"), as many desktops
+# use: suite_groups.sh sorts with LC_ALL=C, so run_mock_suite.sh must too
+utf8=$(locale -a 2>/dev/null | grep -ixE 'en_US\.utf-?8' | head -n 1)
+if [ -n "$utf8" ]; then
+    rm -f "$ran"; env -u SUITE_GROUP -u SUITE_GROUPS LC_ALL="$utf8" bash "$work/run/tests/run_mock_suite.sh" >/dev/null 2>&1; rc=$?; r=$(tr '\n' ' ' < "$ran" 2>/dev/null)
+    if [ "$rc" -eq 0 ] && [ "$r" = "10-a 10-ab 20-b 30-c " ]; then ok "run_mock_suite.sh runs the files in C order under $utf8"; else bad "run_mock_suite.sh under $utf8 ran '$r' ($rc)"; fi
+elif [ -n "${CI:-}" ]; then
+    bad "en_US.UTF-8 is not installed: CI must run the order check under it"
+else
+    echo "  skip run_mock_suite.sh order under en_US.UTF-8: the locale is not installed"
+fi
+# Without a group and with no test file, the run fails: a pass with no test run proves nothing
+mkdir -p "$work/empty/tests/suite.d" "$work/empty/tests/mock_hardware"
+cp "$TESTS/run_mock_suite.sh" "$TESTS/suite_groups.sh" "$work/empty/tests/"
+cp "$work/run/tests/mock_hardware/mock_hardware.c" "$work/empty/tests/mock_hardware/"
+if env -u SUITE_GROUP -u SUITE_GROUPS bash "$work/empty/tests/run_mock_suite.sh" >/dev/null 2>&1; then bad "run_mock_suite.sh passed with no test file"; else ok "run_mock_suite.sh refuses a run with no test file"; fi
 for pair in "1:" ":2" "3:2" "0:2" "1:x"; do
     if SUITE_GROUP=${pair%%:*} SUITE_GROUPS=${pair##*:} bash "$work/run/tests/run_mock_suite.sh" >/dev/null 2>&1; then bad "run_mock_suite.sh SUITE_GROUP='${pair%%:*}' SUITE_GROUPS='${pair##*:}' accepted"; else ok "run_mock_suite.sh SUITE_GROUP='${pair%%:*}' SUITE_GROUPS='${pair##*:}' refused"; fi
 done
