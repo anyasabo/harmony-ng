@@ -15,9 +15,10 @@
  *     with a placeholder address): the file is read only when it holds one address that is not
  *     zero, and the command BTstack sends at power on fits the controller (Write_BD_ADDR on
  *     Broadcom, BCCMD on CSR, Read_BD_ADDR and a log line on any other) */
-#define TEST_DIR "/tmp/hng_bt_page_test"
+#define TEST_DIR "." /* relative to the test folder: see test_enter_tmpdir() in test_tmpdir.h */
 #define DAEMON_PORT 9246 /* nothing listens */
 #include "bt_fake_btstack.h"
+#include "test_tmpdir.h"
 
 #include "../payload/source/hub_btstack/bt_state.c"
 #include "../payload/source/hub_btstack/bt_paths.c"
@@ -88,7 +89,11 @@ static void spoofed_page(uint16_t manufacturer, const char *name) {
 }
 
 int main(void) {
-    if (system("rm -rf " TEST_DIR " && mkdir -p " TEST_DIR) != 0) return 1;
+    char dir[256];
+    if (test_enter_tmpdir(dir, sizeof(dir), "bt_page") != 0) {
+        perror("test folder");
+        return 1;
+    }
     memcpy(s_fake_local_addr, LOCAL, 6);
 
     spoofed_page(BLUETOOTH_COMPANY_ID_CAMBRIDGE_SILICON_RADIO, "CSR");
@@ -178,6 +183,10 @@ int main(void) {
     CHECK(strstr(logbuf, "manufacturer 0x005d) cannot change its address") != NULL, "and the log says so");
     unlink(BT_BD_ADDR_FILE);
 
+    if (test_leave_tmpdir(dir) != 0) {
+        perror(dir);
+        return 1;
+    }
     if (s_fail) {
         printf("[-] test_bt_page_bdaddr: FAILED\n");
         return 1;

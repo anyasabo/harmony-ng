@@ -13,8 +13,9 @@
  *     (not a new host) and is closed
  *   - a second remote registered while the first has a key down: that key is released, and the
  *     new remote's same key is a press, not a hold */
-#define TEST_DIR "/tmp/hng_bt_classic_input_test"
+#define TEST_DIR "." /* relative to the test folder: see test_enter_tmpdir() in test_tmpdir.h */
 #include "bt_fake_btstack.h"
+#include "test_tmpdir.h"
 
 /* bt_remote.c's dispatch_button_event: what the remote map would get */
 static char s_events[16][32];
@@ -323,8 +324,11 @@ static void test_plugin_lifecycle(void) {
 }
 
 int main(void) {
-    if (system("rm -rf " TEST_DIR) != 0) return 1;
-    mkdir(TEST_DIR, 0755);
+    char dir[256];
+    if (test_enter_tmpdir(dir, sizeof(dir), "bt_classic_input") != 0) {
+        perror("test folder");
+        return 1;
+    }
     load_plugin();
     test_names();
     test_register();
@@ -335,7 +339,10 @@ int main(void) {
     test_pairing_metadata();
     test_second_registration();
     test_plugin_lifecycle();
-    if (system("rm -rf " TEST_DIR) != 0) return 1;
+    if (test_leave_tmpdir(dir) != 0) {
+        perror(dir);
+        return 1;
+    }
     if (s_fail) { printf("[-] test_bt_classic_input: FAILED\n"); return 1; }
     printf("[-] test_bt_classic_input: all passed\n");
     return 0;
