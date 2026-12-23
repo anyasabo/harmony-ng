@@ -1,4 +1,5 @@
 #!/kernel6/busybox sh
+# shellcheck shell=busybox
 # /kernel6/init on the remote's UBIFS "data" volume: PID 1 of the Linux 6.18 remote system.
 # The kernel mounts the data volume as / (root=ubi0:data in the DTS bootargs) and runs this.
 #

@@ -53,11 +53,12 @@ for suite_part in "$SCRIPT_DIR"/suite.d/*.sh; do
         [0-9][0-9]-*) ;;
         *) echo "[-] tests/suite.d/$part_name.sh: a test group file name starts with two digits"; exit 1 ;;
     esac
-    if [ -n "$SUITE_GROUP" ] && ! printf '%s\n' "$group_files" | grep -qxF -- "$part_name"; then
+    if [ -n "$SUITE_GROUP" ] && ! grep -qxF -- "$part_name" <<< "$group_files"; then
         continue
     fi
     echo "[-] Test group $part_name"
     parts_run=$((parts_run + 1))
+    # shellcheck source=/dev/null # tests/shellcheck.sh checks each part on its own
     . "$suite_part"
 done
 if [ -n "$SUITE_GROUP" ] && [ "$parts_run" -ne "$(printf '%s\n' "$group_files" | wc -l)" ]; then

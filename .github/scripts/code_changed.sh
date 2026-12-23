@@ -38,7 +38,7 @@ while IFS= read -r path; do
         *.md)
             name=${path##*/}
             quoted=$(printf '%s' "$name" | sed 's/[.[\*^$]/\\&/g')
-            if grep -rqE -- "[\"'/]$quoted[\"']" tests; then
+            if grep -rqE -- "[\"'/]${quoted}[\"']" tests; then
                 echo "tests needed: $path (read by a test)" >&2
                 run=true
             else

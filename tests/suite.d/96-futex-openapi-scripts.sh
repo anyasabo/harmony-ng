@@ -1,4 +1,5 @@
 # Waits that sleep, OpenAPI contract, device shell scripts on the host
+# shellcheck disable=SC2046 # $(sed ... RF_SRCS ...) is a list of source files, split on purpose
 # (moved from tests/run_mock_suite.sh; the suite sources this file)
 
 # 5d. The waits of hub_rf and the IR receiver sleep (no CPU while they wait)

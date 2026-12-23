@@ -3,7 +3,7 @@ set -euo pipefail
 test -e /.dockerenv && test "$(ls /sys/class/net)" = lo || exit 1
 mkdir -p /tmp/lab/{payload,tests/mock_hardware}
 cd /tmp/lab
-cp -r /source payload/
+cp -R /source payload/
 cp /tests/hub_harness.py tests/
 cp /tests/mock_hardware/{mock_rf_router.py,mock_hardware.c} tests/mock_hardware/
 node --version

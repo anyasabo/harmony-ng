@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 PATH=/data/harmony/bin:/cache/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 trap '' HUP
 # run from a plugin (or a shell that exported these): hub_daemon and the other services must
@@ -191,7 +192,7 @@ rm -f /data/harmony/modules/*.bak 2>/dev/null || true
 # Maintain WebUI in /cache/www to preserve critical /data flash space
 if [ -d /data/harmony/www ] && [ ! -L /data/harmony/www ]; then
   mkdir -p /cache/www 2>/dev/null
-  cp -rf /data/harmony/www/* /cache/www/ 2>/dev/null || true
+  cp -Rf /data/harmony/www/* /cache/www/ 2>/dev/null || true
   rm -rf /data/harmony/www 2>/dev/null || true
 fi
 mkdir -p /cache/www/assets/icons 2>/dev/null || true
@@ -324,7 +325,7 @@ if [ -n "$_sntp_bin" ]; then
       _w=$((_w + 2))
     done
     _ok=0
-    for i in 1 2 3 4 5 6 7 8 9 10; do
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
       if "$_sntp_bin" pool.ntp.org --set >> "$LOG" 2>/dev/null; then
         _ok=1
         break

@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Safe reboot script for the Harmony remote (Texas Instruments DaVinci ARM9)
 PATH=/data:/bin:/sbin:/usr/bin:/usr/sbin
 export PATH

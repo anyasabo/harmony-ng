@@ -1,3 +1,4 @@
+# shellcheck shell=bash disable=SC2034 # sourced: the group files read REMOTE_TEST_SRCS
 # The remote's sources that the remote UI tests link (REMOTE_TEST_SRCS). Sourced by each group
 # file of tests/suite.d that needs them: CI runs those files on separate machines, so none can
 # rely on another having set it (tests/suite.d/README.md).

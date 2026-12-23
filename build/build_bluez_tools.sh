@@ -23,14 +23,14 @@ BZ_SHA256=8863717113c4897e2ad3271fc808ea245319e6fd95eed2e934fae8e0894e9b88
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 TC_ROOT=""
+# shellcheck disable=SC2043 # a list of one toolchain folder
 for t in "$REPO_ROOT/build/toolchains"/mips32--uclibc--stable-2026.08-1; do
     [ -d "$t/bin" ] && { TC_ROOT="$t"; break; }
 done
 TC="${TC_ROOT}/bin/mips-buildroot-linux-uclibc-"
 WORK="${WORK:-$HOME/kbuild6/bluez}"
 OUT_DIR="${OUT_DIR:-$REPO_ROOT/build/output/kernel6/bin}"
-# against the toolchain's shared uClibc-ng, for the Linux 6.18 root file system
-STATIC=""
+# linked against the toolchain's shared uClibc-ng, for the Linux 6.18 root file system
 
 [ -x "${TC}gcc" ] || { echo "Error: ${TC}gcc not found" >&2; exit 1; }
 mkdir -p "$WORK" "$OUT_DIR"
@@ -120,7 +120,7 @@ int main(int argc, char *argv[])
 }
 EOF
 
-CFLAGS=(-Os $STATIC -Wno-format-truncation -ffunction-sections -fdata-sections -I. -Iinc -Ilib
+CFLAGS=(-Os -Wno-format-truncation -ffunction-sections -fdata-sections -I. -Iinc -Ilib
     -include config.h)
 mkdir -p obj
 # each tool's main under its own name (-Dmain=...), the shared sources once
@@ -132,7 +132,7 @@ for f in bluez.c stubs.c tools/csr.c tools/csr_hci.c tools/csr_bcsp.c tools/ubcs
     o="obj/$(basename "${f%.c}").o"
     "${TC}gcc" "${CFLAGS[@]}" -c "$f" -o "$o"
 done
-"${TC}gcc" -Os $STATIC -Wl,--gc-sections -o bluez obj/*.o
+"${TC}gcc" -Os -Wl,--gc-sections -o bluez obj/*.o
 "${TC}strip" bluez
 
 rm -f "$OUT_DIR/bluez" "$OUT_DIR/bccmd" "$OUT_DIR/hciattach" "$OUT_DIR/hciconfig"

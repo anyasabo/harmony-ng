@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Harmony Remote Supervisor Watchdog
 # Ensures remote_ui is kept running, turns off hardware LEDs on crash,
 # and logs unexpected restarts.

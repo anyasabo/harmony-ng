@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Safe reboot script for Harmony Hub (Atheros AR9330)
 # Prevents warm reset SPI arbiter / NOR flash bus lockups.
 

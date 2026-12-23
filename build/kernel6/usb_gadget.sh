@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # /cache/kernel6/usb_gadget.sh up|down: the Hub's USB device side on the Linux 6.18 system
 # (configfs), in place of the stock usbhid on gadgetfs.
 #

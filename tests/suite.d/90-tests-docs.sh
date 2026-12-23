@@ -1,4 +1,5 @@
 # Tests, CI and leftovers (sourced by tests/run_mock_suite.sh; bash, set -e, build_test,
+# shellcheck disable=SC2046 # $(sed ... RF_SRCS ...) is a list of source files, split on purpose
 # SCRIPT_DIR, REPO_ROOT, BUILD_DIR from there)
 
 # Remote UI mock test with array bounds checks: a test that writes past a fixed array (more

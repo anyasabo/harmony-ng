@@ -134,7 +134,7 @@ mkshared "$ROOT/data/remote_ui" ui 120 1 2
 mkdir -p "$ROOT/lib" && : > "$ROOT/lib/ld-uClibc.so.0"
 sh "$ROOT/run.sh"
 check '[ "$(starts)" = "ui:remote_ui ui:remote_ui " ]' "loader present: the shared-library remote_ui runs (got: $(starts))"
-rm -rf "$ROOT/lib"
+rm -rf "${ROOT:?}/lib"
 # a static remote_ui (no loader named) is started even without the loader
 fallback_static 0 1 0 1 2
 mkprog "$ROOT/data/remote_ui" ui 120 1 2

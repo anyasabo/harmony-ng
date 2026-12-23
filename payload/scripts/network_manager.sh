@@ -1,4 +1,8 @@
 #!/bin/sh
+# shellcheck shell=busybox
+# shellcheck disable=SC2046 # kill $(cat PIDFILE) stays unquoted: with an empty or missing pid file,
+# BusyBox ash's kill "" (ASH_JOB_CONTROL) kills nothing and succeeds, and the "|| killall" after it
+# would not run; with no argument, kill fails.
 # Harmony Network Manager - Ethernet / USB Host & Wi-Fi supervisor
 # Handles 15s USB gadget safety boot, Ethernet initialization, and Wi-Fi fallback.
 
@@ -368,7 +372,7 @@ ensure_wifi() {
     if [ ! -f /var/run/udhcpc.ath0.pid ] || ! kill -0 $(cat /var/run/udhcpc.ath0.pid 2>/dev/null) 2>/dev/null; then
       start_udhcpc_wifi
     fi
-    for i in 1 2 3 4 5 6 7 8 9 10; do
+    for _ in 1 2 3 4 5 6 7 8 9 10; do
       wifi_ip=$(ifconfig ath0 2>/dev/null | grep 'inet addr' | awk -F: '{print $2}' | awk '{print $1}')
       [ -n "$wifi_ip" ] && break
       sleep 1
@@ -406,7 +410,7 @@ start_eth() {
 
     # Wait up to 8s for Ethernet interface to appear
     eth_if=""
-    for i in 1 2 3 4 5 6 7 8; do
+    for _ in 1 2 3 4 5 6 7 8; do
       eth_if=$(find_eth_interface)
       [ -n "$eth_if" ] && break
       sleep 1
@@ -434,7 +438,7 @@ start_eth() {
 
   # Check link/carrier (up to 5s)
   carrier_ok=0
-  for i in 1 2 3 4 5; do
+  for _ in 1 2 3 4 5; do
     cfile="/sys/class/net/$eth_if/carrier"
     if [ -f "$cfile" ] && [ "$(cat "$cfile" 2>/dev/null)" = "1" ]; then
       carrier_ok=1
@@ -469,7 +473,7 @@ start_eth() {
     log "Requesting DHCP lease on $eth_if..."
     kill -9 $(cat /var/run/udhcpc.$eth_if.pid 2>/dev/null) 2>/dev/null || true
     start_udhcpc_eth "$eth_if"
-    for i in 1 2 3 4 5 6 7 8; do
+    for _ in 1 2 3 4 5 6 7 8; do
       eth_ip=$(ifconfig "$eth_if" 2>/dev/null | grep 'inet addr' | awk -F: '{print $2}' | awk '{print $1}')
       [ -n "$eth_ip" ] && break
       sleep 1
@@ -995,6 +999,7 @@ NET_MON_SCRIPT=""
 for s in /data/harmony/scripts/network_monitor.sh /data/harmony/network_monitor.sh "$(dirname "$0")/network_monitor.sh" /payload/scripts/network_monitor.sh; do
   if [ -f "$s" ]; then NET_MON_SCRIPT="$s"; break; fi
 done
+# shellcheck source=payload/scripts/network_monitor.sh
 [ -n "$NET_MON_SCRIPT" ] && . "$NET_MON_SCRIPT"
 
 do_boot() {

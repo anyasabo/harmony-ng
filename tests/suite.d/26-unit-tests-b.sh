@@ -1,4 +1,5 @@
 # Second half of the C unit tests, IR receiver, reconnect queue, safe_reboot.sh, co-simulation and Bluetooth power links
+# shellcheck disable=SC2046 # $(sed ... RF_SRCS ...) is a list of source files, split on purpose
 # (moved from tests/run_mock_suite.sh; the suite sources this file)
 
 build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -o "$BUILD_DIR/test_rf_companion_timeout" "$SCRIPT_DIR/test_rf_companion_timeout.c" "$REPO_ROOT/payload/source/rf_keymap.c" "$REPO_ROOT/payload/source/cJSON.c" -lpthread -lm && "$BUILD_DIR/test_rf_companion_timeout"

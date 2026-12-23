@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # usb_gadget.sh start|stop: the remote's USB network on the Linux 6.18 system (configfs), in
 # place of the stock /usr/bin/usbeth. Same identity as stock (0525:A4A2) and dual-configuration
 # layout as g_ether:

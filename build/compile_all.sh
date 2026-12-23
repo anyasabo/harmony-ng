@@ -1,10 +1,12 @@
 #!/bin/sh
+# shellcheck disable=SC3043 # local: dash (the sh of Debian and Ubuntu) and BusyBox ash both have it
+# shellcheck disable=SC2089,SC2090 # CFLAGS carries -DHARMONY_COMMIT=\"...\" on purpose: the quotes reach
+# the compiler, which makes the macro a C string; $CFLAGS is split at the spaces only.
 set -eu
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 
-SRC="$REPO_ROOT/payload/source"
 BIN="$REPO_ROOT/payload/bin"
 OUT="$SCRIPT_DIR/output"
 # The binaries link the toolchain's shared uClibc-ng 1.0.59 (Bootlin 2026.08-1), the C library of
@@ -226,7 +228,7 @@ build_bearssl() {
 build_fetch() {
     build_bearssl
     echo "[-] Building hub_fetch..."
-    "$CC" -Wall -Os -s -DNDEBUG -DHUB_BUILD_DATE_UTC=$(date -u +%Y%m%d) -ffunction-sections -fdata-sections \
+    "$CC" -Wall -Os -s -DNDEBUG -DHUB_BUILD_DATE_UTC="$(date -u +%Y%m%d)" -ffunction-sections -fdata-sections \
         -Wl,--gc-sections $NOPIE -Ipayload/source -I"$BEARSSL_DIR/inc" -o "$BIN/hub_fetch" \
         payload/source/hub_fetch.c payload/source/tls_client.c payload/source/http_client.c \
         -L"$LIB" -l:"$BEARSSL_SONAME"

@@ -90,6 +90,16 @@ jobs:
           echo "::error::This pull request changes android-app/src or android-app/index.html but not docs/UI_INVENTORY.md. Change the row of the function (or add one); if no function changed, say so in the pull request: a maintainer sets the label no-inventory-change and re-runs this job."
           exit 1
 
+  lint-shell:
+    # ShellCheck on every shell script, warnings and errors (the version and the file list are in
+    # tests/shellcheck.sh, which also runs locally)
+    name: Lint Shell Scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: ShellCheck
+        run: tests/shellcheck.sh
+
   check-version-sync:
     name: Check Version Consistency
     runs-on: ubuntu-latest

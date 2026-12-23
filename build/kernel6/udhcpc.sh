@@ -1,4 +1,6 @@
 #!/bin/sh
+# shellcheck shell=busybox
+# shellcheck disable=SC2154 # interface, ip, subnet, router, dns: udhcpc sets them
 # /cache/kernel6/udhcpc.sh: lease script for BusyBox udhcpc (address, default route, DNS).
 case "$1" in
     deconfig)

@@ -19,6 +19,7 @@ WOLF_SHA256=cbb9da98a678156b1b294301ffd0139cfae19c60b46dff397418940690291a20
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 TC_ROOT=""
+# shellcheck disable=SC2043 # a list of one toolchain folder
 for t in "$REPO_ROOT/build/toolchains"/mips32--uclibc--stable-2026.08-1; do
     [ -d "$t/bin" ] && { TC_ROOT="$t"; break; }
 done
@@ -42,7 +43,7 @@ rm -rf libnl-tiny-* nl && mkdir nl
 tar -xzf libnl-tiny.tar.gz
 (cd libnl-tiny-*/ && for f in *.c; do
     "${TC}gcc" -Os -D_GNU_SOURCE -Iinclude -c "$f" -o "$WORK/nl/${f%.c}.o"
-done && cp -r include "$WORK/nl/include")
+done && cp -R include "$WORK/nl/include")
 "${TC}ar" rcs nl/libnl-tiny.a nl/*.o
 
 echo "=== wolfSSL $WOLF_VER ==="

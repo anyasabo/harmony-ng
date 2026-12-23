@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Harmony remote factory reset: back to the stock Logitech firmware, with harmony-ng's files and
 # secrets removed. This is the remote's only reset: Settings > Factory Reset runs it on the
 # remote (/data/factory_reset.sh), and tools/factory_reset.py, deploy_remote.py --factory-reset

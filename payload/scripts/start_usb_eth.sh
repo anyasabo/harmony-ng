@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # USB Ethernet Host mode activator
 MODULES_DIR="/data/harmony/modules"
 BIN_DIR="/data/harmony/bin"
@@ -70,7 +71,7 @@ insmod /lib/modules/2.6.31-g89d565c/kernel/drivers/usb/host/ehci-hcd.ko 2>/dev/n
 fi  # stock kernel
 
 # Detect plugged USB device and load ONLY its specific driver (never load cdc_ether with r8152)
-for i in 1 2 3 4 5; do
+for _ in 1 2 3 4 5; do
   [ -d /sys/bus/usb/devices/1-1 ] && break
   sleep 1
 done
@@ -157,7 +158,7 @@ net_usb_device() {
 
 # devices behind a hub show up a moment after the hub
 net_dev=""
-for i in 1 2 3; do
+for _ in 1 2 3; do
   net_dev=$(net_usb_device) && break
   sleep 1
 done
@@ -227,7 +228,7 @@ fi
 # USB interface has bInterfaceClass (no fork, and sysfs links are relative). 6.18 renames an
 # interface that is up, so it is not taken down (that would cut a link in use).
 if [ "$KERNEL6" = 1 ]; then
-  for i in 1 2 3 4 5; do
+  for _ in 1 2 3 4 5; do
     for _n in eth0 eth1; do
       [ -e "/sys/class/net/$_n/device/bInterfaceClass" ] && ip link set "$_n" name "eth$((${_n#eth} + 2))" 2>/dev/null
     done

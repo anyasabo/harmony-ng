@@ -41,7 +41,7 @@ git checkout -- android-app/package.json android-app/package-lock.json android-a
 tools/remote_render/build.sh --wasm android-app/public/assets
 (cd android-app && npm ci && npm run build)
 mkdir -p payload/www
-cp -rf android-app/dist/* payload/www/
+cp -Rf android-app/dist/* payload/www/
 python3 build/gzip_assets.py payload/www
 python3 build/build_webui.py --app-only
 

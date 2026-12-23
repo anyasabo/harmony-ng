@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Hub Network Monitor - Link supervisor & failover watchdog
 # Sourced or executed by network_manager.sh
 
@@ -19,12 +20,15 @@ eth_down_should_fail_over() {
 
 # Background watchdog: monitors Ethernet link, Wi-Fi failover, Wi-Fi health & DHCP
 run_monitor() {
-  wifi_disc_count=0
-  dhcp_fail_count=0
-  gw_fail_count=0
-  no_gw_count=0
-  ping_check_cycle=0
-  gw_seen=0
+  # shellcheck disable=SC2034 # the counters of the checks in network_manager.sh, which sources this file
+  {
+    wifi_disc_count=0
+    dhcp_fail_count=0
+    gw_fail_count=0
+    no_gw_count=0
+    ping_check_cycle=0
+    gw_seen=0
+  }
   eth_down_polls=0
   _conf_mtime=""
 
@@ -88,7 +92,7 @@ run_monitor() {
             else
               # Pure DHCP mode
               start_udhcpc_eth "$cur_eth"
-              for i in 1 2 3 4 5; do
+              for _ in 1 2 3 4 5; do
                 e_ip=$(ifconfig "$cur_eth" 2>/dev/null | grep 'inet addr' | awk -F: '{print $2}' | awk '{print $1}')
                 [ -n "$e_ip" ] && break
                 sleep 1
@@ -168,6 +172,7 @@ start_monitor() {
 }
 
 stop_monitor() {
+  # shellcheck disable=SC2043 # a list of one pid file
   for pidfile in /var/run/hub_net_monitor.pid; do
     if [ -f "$pidfile" ]; then
       old_pid=$(cat "$pidfile" 2>/dev/null)

@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # AddressSanitizer and UndefinedBehaviorSanitizer for every C test of the suite: sourced by
 # tests/run_mock_suite.sh when SUITE_SANITIZE=1, before the test groups. A new C test needs no
 # line here: build_test adds the sanitizers, and any error they report ends the test.
@@ -11,6 +12,7 @@
 SANITIZE_OBJ="$BUILD_DIR/sanitize_obj"
 rm -rf "$SANITIZE_OBJ"
 # -static-libasan: the runtime needs no LD_PRELOAD before libmock_hardware.so
+# shellcheck disable=SC2054 # the commas are in one compiler option, not an array separator
 SANITIZE_FLAGS=(-g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all)
 export UBSAN_OPTIONS="print_stacktrace=1${UBSAN_OPTIONS:+:$UBSAN_OPTIONS}"
 

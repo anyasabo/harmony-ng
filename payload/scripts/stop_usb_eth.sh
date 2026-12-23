@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # Revert USB Ethernet back to stock gadget mode
 # Keep EHCI host controller alive to prevent re-registration crash
 for dev in /sys/class/net/eth* /sys/class/net/usb*; do

@@ -108,6 +108,7 @@ python3 "$SCRIPT_DIR/test_fd_cloexec.py"
 for hebrew_test in hebrew hebrew_sync hebrew_labels; do
     hebrew_flags=()
     if [ "$hebrew_test" = hebrew_labels ]; then
+        # shellcheck disable=SC2054 # the commas are in one linker option
         hebrew_flags=(-Wl,--wrap=fb_draw_text_aa,--wrap=resolve_button_icon,--wrap=blit_png_file)
     fi
     build_test -Wall -O2 -I"$REPO_ROOT/payload/source" -I"$REPO_ROOT/payload/source/remote" \

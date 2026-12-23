@@ -3,16 +3,16 @@ set -euo pipefail
 mkdir -p /tmp/tree/{payload,tools,remote,build/vendor}
 cd /tmp/tree
 cp /src/LICENSE .
-cp -r /src/source payload/
-cp -r /src/remote_render tools/
-cp -r /src/themes remote/
-cp -r /src/theme-sources build/vendor/
+cp -R /src/source payload/
+cp -R /src/remote_render tools/
+cp -R /src/themes remote/
+cp -R /src/theme-sources build/vendor/
 chmod +x tools/remote_render/build.sh
 export TZ=UTC
 mkdir -p /out/data
 if [[ "${USE_THEME_CACHE:-}" = "1" && -d /theme-cache ]]; then
   rm -rf /out/data/themes
-  cp -r /theme-cache /out/data/themes
+  cp -R /theme-cache /out/data/themes
   tools/remote_render/build.sh
 else
   python3 tools/remote_render/build_theme.py -o /out/data/themes
@@ -88,6 +88,7 @@ fi
 if grep -q 'ui_settings_caller(' "$R/remote_ui.h"; then
     flags+=(-DSIM_SETTINGS_CALLER)
 fi
+# shellcheck disable=SC2054 # the commas are in one emcc option
 options=(-sMODULARIZE=1 -sENVIRONMENT=node -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=524288 -sEXPORTED_RUNTIME_METHODS=ccall,FS,HEAPU8 -sEXPORTED_FUNCTIONS=_main,_malloc,_free -sSINGLE_FILE=1)
 emcc --version > /out/compiler.txt
 printf '%s\n' "${flags[@]}" 'remote_transition.c:' "${motion[@]}" 'remote_state.c: -Dclock_gettime=sim_clock_gettime' 'remote_input.c: -Dopen=sim_no_device' 'remote_rf.c:' "${rf[@]}" 'settings:' "${settings[@]}" '-Dtime=sim_time' "${sources[@]}" "${options[@]}" > /out/flags.txt

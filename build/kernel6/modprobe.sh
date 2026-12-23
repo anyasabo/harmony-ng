@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 # /cache/kernel6/modprobe.sh: modprobe for the Linux 6.18 Hub system, installed as /sbin/modprobe
 # and as the kernel's on-demand loader (/proc/sys/kernel/modprobe). The BusyBox on the Hubs has
 # the small modprobe, which loads by trial and retry and does not follow a symlinked directory.
@@ -93,7 +94,8 @@ if [ -z "$line" ]; then
     # alias: modules.alias lines are "alias <glob> <module>". Only the lines starting with the
     # name's leading word (net, tty, usb, ...) go through the glob match: all ~700 took 0.5 s.
     pre=${name%%[!A-Za-z0-9_]*}
-    mod=$(grep "^alias $pre" "$D/modules.alias" | while read -r a pat m; do
+    mod=$(grep "^alias $pre" "$D/modules.alias" | while read -r _ pat m; do
+        # shellcheck disable=SC2254 # $pat is a glob of modules.alias
         case "$name" in $pat) echo "$m"; break ;; esac
     done)
     [ -n "$mod" ] && line=$(modpath "$mod")

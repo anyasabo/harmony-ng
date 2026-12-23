@@ -1,4 +1,5 @@
 #!/bin/sh
+# shellcheck shell=busybox
 BIN=/data/harmony/bin/dropbearkey
 if [ -x "$BIN" ]; then
     exec "$BIN" "$@"
